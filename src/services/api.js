@@ -3,7 +3,7 @@
 
 // Backend de production par défaut (avant : localhost, donc un admin
 // fraîchement installé ne parlait pas au vrai serveur).
-export const DEFAULT_BASE_URL = 'https://backend-nu-demm.onrender.com';
+export const DEFAULT_BASE_URL = 'https://api.nu-demm.com';
 const getBase = () =>
   (localStorage.getItem('nd2_base_url') || DEFAULT_BASE_URL).replace(/\/$/, '');
 
