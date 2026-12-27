@@ -185,7 +185,7 @@ jobs:
           echo "Waiting for application..."
 
           for i in $(seq 1 15); do
-            if curl -fsS http://127.0.0.1:8081/ > /dev/null; then
+            if curl -fsS http://127.0.0.1:8281/ > /dev/null; then
               echo "Application is responding successfully"
               break
             fi
