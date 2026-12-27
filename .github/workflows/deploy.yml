@@ -1,0 +1,130 @@
+
+name: NU-DEMM Admin CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: nudemm-admin-production
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/nudemm-admin
+
+jobs:
+
+  # ----------------------------------
+  # 1. Validation React
+  # ----------------------------------
+  validate:
+    name: Validate React
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint --if-present
+
+      - name: Tests
+        run: npm test --if-present
+
+      - name: Build React
+        run: npm run build
+
+  # ----------------------------------
+  # 2. Docker Build and Push
+  # ----------------------------------
+  build:
+    name: Build and Push Image
+    needs: validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | \
+          docker login ghcr.io \
+          -u "${{ github.actor }}" \
+          --password-stdin
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -t $IMAGE_NAME:${{ github.sha }} \
+            -t $IMAGE_NAME:latest .
+
+      - name: Push Docker image
+        run: |
+          docker push $IMAGE_NAME:${{ github.sha }}
+          docker push $IMAGE_NAME:latest
+
+  # ----------------------------------
+  # 3. Deploy to Contabo VPS
+  # ----------------------------------
+  deploy:
+    name: Deploy Admin
+    needs: build
+    runs-on: ubuntu-latest
+
+    environment: production
+
+    steps:
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" \
+            > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+          printf '%s\n' "${{ secrets.VPS_KNOWN_HOSTS }}" \
+            > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Login to GHCR on VPS
+        env:
+          GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | \
+          ssh -p "${{ secrets.VPS_SSH_PORT }}" \
+          "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+          "docker login ghcr.io \
+          -u '$GHCR_USERNAME' --password-stdin"
+
+      - name: Deploy application
+        run: |
+          ssh -p "${{ secrets.VPS_SSH_PORT }}" \
+          "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+          "cd /opt/nudemm-app/admin &&
+          export ADMIN_IMAGE='$IMAGE_NAME:${{ github.sha }}' &&
+          docker compose pull &&
+          docker compose up -d --remove-orphans"
+
+      - name: Verify deployment
+        run: |
+          ssh -p "${{ secrets.VPS_SSH_PORT }}" \
+          "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+          "docker ps --filter name=nudemm-admin"
