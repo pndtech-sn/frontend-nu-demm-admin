@@ -45,6 +45,15 @@ jobs:
       - name: Build React
         run: npm run build
 
+      - name: Check dist directory
+        run: |
+          if [ ! -d "dist" ]; then
+            echo "ERROR: dist directory not generated"
+            exit 1
+          fi
+
+          ls -lah dist/
+
       - name: Upload dist artifact
         uses: actions/upload-artifact@v4
         with:
