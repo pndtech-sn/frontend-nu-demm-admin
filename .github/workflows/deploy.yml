@@ -4,27 +4,23 @@ name: NU-DEMM Admin CI/CD
 on:
   push:
     branches:
-      - deploy
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: nudemm-admin-production
   cancel-in-progress: false
 
-env:
-  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/nudemm-admin
-
 jobs:
 
   # ----------------------------------
-  # 1. Validation React
+  # 1. Build React
   # ----------------------------------
-  validate:
-    name: Validate React
+  build:
+    name: Build React
     runs-on: ubuntu-latest
 
     steps:
@@ -49,47 +45,34 @@ jobs:
       - name: Build React
         run: npm run build
 
-  # ----------------------------------
-  # 2. Docker Build and Push
-  # ----------------------------------
-  build:
-    name: Build and Push Image
-    needs: validate
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Login to GHCR
-        run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | \
-          docker login ghcr.io \
-          -u "${{ github.actor }}" \
-          --password-stdin
-
-      - name: Build Docker image
-        run: |
-          docker build \
-            -t $IMAGE_NAME:${{ github.sha }} \
-            -t $IMAGE_NAME:latest .
-
-      - name: Push Docker image
-        run: |
-          docker push $IMAGE_NAME:${{ github.sha }}
-          docker push $IMAGE_NAME:latest
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-dist
+          path: dist/
+          if-no-files-found: error
 
   # ----------------------------------
-  # 3. Deploy to Contabo VPS
+  # 2. Deploy VPS
   # ----------------------------------
   deploy:
-    name: Deploy Admin
+    name: Deploy Admin on VPS
     needs: build
     runs-on: ubuntu-latest
 
     environment: production
 
+    env:
+      RELEASE_ID: ${{ github.sha }}
+      APP_DIR: /opt/nudemm-app/admin
+
     steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: admin-dist
+          path: dist/
+
       - name: Configure SSH
         run: |
           mkdir -p ~/.ssh
@@ -97,34 +80,71 @@ jobs:
 
           printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" \
             > ~/.ssh/id_ed25519
+
           chmod 600 ~/.ssh/id_ed25519
 
           printf '%s\n' "${{ secrets.VPS_KNOWN_HOSTS }}" \
             > ~/.ssh/known_hosts
+
           chmod 600 ~/.ssh/known_hosts
 
-      - name: Login to GHCR on VPS
-        env:
-          GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
-          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+      - name: Prepare release directory
         run: |
-          printf '%s' "$GHCR_TOKEN" | \
           ssh -p "${{ secrets.VPS_SSH_PORT }}" \
-          "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-          "docker login ghcr.io \
-          -u '$GHCR_USERNAME' --password-stdin"
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            "mkdir -p '$APP_DIR/releases/$RELEASE_ID'"
 
-      - name: Deploy application
+      - name: Transfer React build
         run: |
-          ssh -p "${{ secrets.VPS_SSH_PORT }}" \
-          "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-          "cd /opt/nudemm-app/admin &&
-          export ADMIN_IMAGE='$IMAGE_NAME:${{ github.sha }}' &&
-          docker compose pull &&
-          docker compose up -d --remove-orphans"
+          scp -P "${{ secrets.VPS_SSH_PORT }}" \
+            -r dist \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:$APP_DIR/releases/$RELEASE_ID/"
+
+      
+      - name: Build and deploy on VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT }}
+        run: |
+          ssh -p "$VPS_SSH_PORT" "$VPS_USER@$VPS_HOST" \
+            "APP_DIR='$APP_DIR' RELEASE_ID='$RELEASE_ID' bash -s" <<'EOF'
+          set -euo pipefail
+
+          cd "$APP_DIR"
+
+          ADMIN_IMAGE="nudemm-admin:$RELEASE_ID"
+          BUILD_DIR="$APP_DIR/build-context"
+
+          rm -rf "$BUILD_DIR"
+          mkdir -p "$BUILD_DIR"
+
+          # Préparer le contexte Docker
+          cp nginx.conf "$BUILD_DIR/nginx.conf"
+          cp -a "releases/$RELEASE_ID/dist" "$BUILD_DIR/dist"
+
+          # Construire l'image avec le Dockerfile du VPS
+          docker build \
+            -t "$ADMIN_IMAGE" \
+            -f "$APP_DIR/Dockerfile" \
+            "$BUILD_DIR"
+
+          # Déployer
+          ADMIN_IMAGE="$ADMIN_IMAGE" \
+            docker compose up -d \
+            --no-build \
+            --force-recreate \
+            --remove-orphans
+
+          # Vérifier la réponse HTTP
+          sleep 3
+          curl -f http://127.0.0.1:8081/
+
+          echo "Déploiement réussi : $ADMIN_IMAGE"
+          EOF
 
       - name: Verify deployment
         run: |
           ssh -p "${{ secrets.VPS_SSH_PORT }}" \
-          "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
-          "docker ps --filter name=nudemm-admin"
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            "docker ps --filter name=nudemm-admin"
