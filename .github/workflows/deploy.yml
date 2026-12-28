@@ -1,0 +1,216 @@
+name: NU-DEMM Admin CI/CD
+
+on:
+  push:
+    branches:
+      - deploy
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nudemm-admin-production
+  cancel-in-progress: false
+
+env:
+  APP_DIR: /opt/nudemm-app/admin
+  RELEASE_ID: ${{ github.sha }}
+
+jobs:
+
+  # ==========================================
+  # 1. BUILD REACT
+  # ==========================================
+  build:
+    name: Build React Admin
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run lint
+        run: npm run lint --if-present
+
+      - name: Run tests
+        run: npm test --if-present
+
+      - name: Build React application
+        run: npm run build
+
+      - name: Verify build directory
+        run: |
+          if [ ! -d "build" ]; then
+            echo "ERROR: React build directory not found"
+            exit 1
+          fi
+
+          echo "React build successfully generated"
+          ls -lah build/
+
+      - name: Upload React artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-build
+          path: build/
+          if-no-files-found: error
+          retention-days: 7
+
+  # ==========================================
+  # 2. DEPLOY TO CONTABO VPS
+  # ==========================================
+  deploy:
+    name: Deploy Admin to VPS
+    needs: build
+    runs-on: ubuntu-latest
+
+    environment:
+      name: production
+
+    steps:
+
+      # --------------------------------------
+      # Download build artifact
+      # --------------------------------------
+      - name: Download React artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: admin-build
+          path: build/
+
+      # --------------------------------------
+      # Configure SSH
+      # --------------------------------------
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$SSH_PRIVATE_KEY" \
+            > ~/.ssh/id_ed25519
+
+          chmod 600 ~/.ssh/id_ed25519
+
+          printf '%s\n' "$SSH_KNOWN_HOSTS" \
+            > ~/.ssh/known_hosts
+
+          chmod 600 ~/.ssh/known_hosts
+
+      # --------------------------------------
+      # Prepare release directory
+      # --------------------------------------
+      - name: Prepare VPS release
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT }}
+        run: |
+          ssh -p "$VPS_SSH_PORT" \
+            "$VPS_USER@$VPS_HOST" \
+            "mkdir -p '$APP_DIR/releases/$RELEASE_ID'"
+
+      # --------------------------------------
+      # Transfer React build
+      # --------------------------------------
+      - name: Transfer React build to VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT }}
+        run: |
+          scp -P "$VPS_SSH_PORT" \
+            -r build \
+            "$VPS_USER@$VPS_HOST:$APP_DIR/releases/$RELEASE_ID/"
+
+      # --------------------------------------
+      # Build Docker image and deploy
+      # --------------------------------------
+      - name: Build and deploy on VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT }}
+        run: |
+          ssh -p "$VPS_SSH_PORT" \
+            "$VPS_USER@$VPS_HOST" \
+            "APP_DIR='$APP_DIR' RELEASE_ID='$RELEASE_ID' bash -s" <<'REMOTE_SCRIPT'
+
+          set -euo pipefail
+
+          cd "$APP_DIR"
+
+          ADMIN_IMAGE="nudemm-admin:$RELEASE_ID"
+          BUILD_DIR="$APP_DIR/build-context"
+
+          echo "Preparing Docker build context..."
+
+          rm -rf "$BUILD_DIR"
+          mkdir -p "$BUILD_DIR"
+
+          cp nginx.conf "$BUILD_DIR/nginx.conf"
+
+          cp -a \
+            "releases/$RELEASE_ID/build" \
+            "$BUILD_DIR/build"
+
+          echo "Building Docker image: $ADMIN_IMAGE"
+
+          docker build \
+            -t "$ADMIN_IMAGE" \
+            -f "$APP_DIR/Dockerfile" \
+            "$BUILD_DIR"
+
+          echo "Deploying application..."
+
+          ADMIN_IMAGE="$ADMIN_IMAGE" \
+            docker compose up -d \
+            --no-build \
+            --force-recreate \
+            --remove-orphans
+
+          echo "Waiting for application..."
+
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:8281/ > /dev/null; then
+              echo "Application is responding successfully"
+              break
+            fi
+
+            if [ "$i" -eq 15 ]; then
+              echo "ERROR: Application health check failed"
+              docker logs --tail 100 nudemm-admin
+              exit 1
+            fi
+
+            sleep 2
+          done
+
+          echo "Deployment completed: $ADMIN_IMAGE"
+
+          REMOTE_SCRIPT
+
+      # --------------------------------------
+      # Deployment information
+      # --------------------------------------
+      - name: Deployment summary
+        run: |
+          echo "### NU-DEMM Admin Deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Status: Deployment successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: $RELEASE_ID" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image: nudemm-admin:$RELEASE_ID" >> "$GITHUB_STEP_SUMMARY"
+          echo "- URL: https://admin.nu-demm.com" >> "$GITHUB_STEP_SUMMARY"
