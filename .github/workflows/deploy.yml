@@ -3,7 +3,7 @@ name: NU-DEMM Admin CI/CD
 on:
   push:
     branches:
-      - deploy
+      - main
 
   workflow_dispatch:
 
