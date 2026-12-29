@@ -345,17 +345,37 @@ export function Admins() {
 
   const [modif, setModif] = useState(null);   // { id, name, email, telephone, role, password }
   const [errModif, setErrModif] = useState('');
-  const ouvrirModif = a => { setErrModif(''); setModif({ id: a.id, name: a.name || '', email: a.email || '', telephone: a.telephone || '', role: a.role, password: '', roleAvant: a.role }); };
+  // Modules modifiables ici aussi (pas pour un super admin, ni pour soi-même sauf super admin)
+  const modulesModifiables = m => !serveurAncien && m.role !== 'SUPER_ADMIN' && m.roleAvant !== 'SUPER_ADMIN'
+    && (m.id !== moi || Auth.role() === 'SUPER_ADMIN');
+  const ouvrirModif = a => {
+    setErrModif('');
+    const modules = perso[a.id] || modulesDuRole(a.role);
+    setModif({ id: a.id, name: a.name || '', email: a.email || '', telephone: a.telephone || '', role: a.role, password: '', roleAvant: a.role,
+      modules, modulesAvant: modules, persoAvant: !!perso[a.id] });
+  };
+  // Rôle changé : un compte qui suivait son rôle prend les modules du nouveau rôle
+  const changerRoleModif = r => setModif(m => ({ ...m, role: r,
+    modules: !m.persoAvant && memesModules(m.modules, modulesDuRole(m.role)) ? modulesDuRole(r) : m.modules }));
   const enregistrerModif = async () => {
     const t = (modif.telephone || '').replace(/\D/g, '').replace(/^221(?=\d{9}$)/, '');
     if (!modif.name.trim() || !modif.email.trim()) { setErrModif('Nom et email obligatoires'); return; }
     if (t && !telephoneValide(t)) { setErrModif('Téléphone invalide : 9 chiffres, mobile sénégalais'); return; }
     if (modif.password && modif.password.length < 6) { setErrModif('Mot de passe : 6 caractères au moins'); return; }
+    if (modulesModifiables(modif) && !modif.modules.length) { setErrModif('Cochez au moins un module'); return; }
     const corps = { name: modif.name.trim(), email: modif.email.trim(), telephone: t };
     if (modif.role !== modif.roleAvant) corps.role = modif.role;
     if (modif.password) corps.password = modif.password;
     try {
       await apiUsers.update(modif.id, corps);
+      // Modules : enregistrés seulement s'ils ont changé (ou si le rôle a changé) ; ceux du rôle → le compte suit son rôle
+      if (modulesModifiables(modif)) {
+        const suitRole = memesModules(modif.modules, modulesDuRole(modif.role));
+        const avantSuivait = !modif.persoAvant;
+        if (!(suitRole && avantSuivait) && !(memesModules(modif.modules, modif.modulesAvant) && modif.role === modif.roleAvant)) {
+          await apiModules.modifierCompte(modif.id, suitRole ? null : modif.modules);
+        }
+      }
       toast('Compte modifié', 'success');
       Audit.log('UPDATE_ADMIN', `Admin ${corps.email} modifié${corps.role ? ` (rôle ${corps.role})` : ''}${corps.password ? ' · nouveau mot de passe' : ''}`);
       setModif(null); load();
@@ -500,7 +520,7 @@ export function Admins() {
         {err && <div className="nd-alert nd-alert-danger">⚠ {err}</div>}
       </Modal>
 
-      <Modal open={!!modif} title={modif ? `Modifier ${modif.name || modif.email}` : ''} onClose={()=>setModif(null)}
+      <Modal open={!!modif} wide title={modif ? `Modifier ${modif.name || modif.email}` : ''} onClose={()=>setModif(null)}
         footer={<><button className="nd-btn nd-btn-outline" onClick={()=>setModif(null)}>Annuler</button>
           <button className="nd-btn nd-btn-primary" onClick={enregistrerModif}>Enregistrer</button></>}>
         {modif && <>
@@ -512,16 +532,19 @@ export function Admins() {
           <input className="nd-input" aria-label="Téléphone" inputMode="numeric" value={modif.telephone} onChange={e=>setModif(m=>({...m,telephone:e.target.value}))}/>
           <label className="nd-label">Rôle</label>
           <select className="nd-input nd-select" aria-label="Rôle du compte" value={modif.role} disabled={modif.id === moi}
-            onChange={e=>setModif(m=>({...m,role:e.target.value}))}>
+            onChange={e=>changerRoleModif(e.target.value)}>
             {['ADMIN','ADMIN1','ADMIN2','MODERATEUR','FINANCE','SUPPORT','MARKETING','AUDITEUR','SUPER_ADMIN']
               .filter(r => r !== 'SUPER_ADMIN' || Auth.role() === 'SUPER_ADMIN' || modif.role === 'SUPER_ADMIN')
               .map(r=><option key={r} value={r}>{ROLE_MAP[r]?.label || r}</option>)}
           </select>
-          {modif.role !== modif.roleAvant && (
-            <small className="nd-cell-sub" style={{display:'block', marginTop:4}}>
-              {perso[modif.id] ? 'Ce compte a ses propres modules : ils restent les mêmes.' : 'Ses modules deviennent ceux du nouveau rôle.'}
-            </small>
-          )}
+          {modulesModifiables(modif) && <>
+            <label className="nd-label" style={{display:'block'}}>
+              Modules de ce compte {memesModules(modif.modules, modulesDuRole(modif.role))
+                ? <small className="nd-cell-sub">— ceux du rôle</small>
+                : <small style={{color:'var(--nd-amber)'}}>— adaptés à cette personne</small>}
+            </label>
+            <ChoixModules value={modif.modules} onChange={l=>setModif(m=>({...m, modules:l}))} permis={permis} role={modulesDuRole(modif.role)} />
+          </>}
           <label className="nd-label">Nouveau mot de passe <small className="nd-cell-sub">(laisser vide pour le garder)</small></label>
           <input className="nd-input" aria-label="Nouveau mot de passe" type="password" autoComplete="new-password" value={modif.password} onChange={e=>setModif(m=>({...m,password:e.target.value}))}/>
           {errModif && <div className="nd-alert nd-alert-danger">⚠ {errModif}</div>}
