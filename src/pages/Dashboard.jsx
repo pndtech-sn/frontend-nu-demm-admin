@@ -148,7 +148,7 @@ export default function Dashboard() {
         <>
           {d.pushActif === false && voit('controle', 'notifications') && (
             <div className="nd-alert nd-alert-warn" style={{ marginBottom: 18 }}>
-              <span>⚠ Notifications push désactivées sur le serveur : ajoutez la variable <b>FIREBASE_CREDENTIALS</b> sur Render.</span>
+              <span>⚠ Notifications push désactivées sur le serveur : ajoutez la variable <b>FIREBASE_CREDENTIALS</b> sur le serveur.</span>
             </div>
           )}
 

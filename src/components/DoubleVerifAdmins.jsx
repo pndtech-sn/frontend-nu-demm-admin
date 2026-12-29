@@ -69,7 +69,7 @@ export default function DoubleVerifAdmins({ form, set }) {
             </small>
           )}
           <small className="nd-cell-sub" style={{ display: 'block', marginTop: 8 }}>
-            En cas de panne des SMS d'Orange : ajoutez sur Render la variable ADMIN_DOUBLE_VERIF_COUPEE=true pour
+            En cas de panne des SMS d'Orange : ajoutez sur le serveur la variable ADMIN_DOUBLE_VERIF_COUPEE=true pour
             revenir au mot de passe seul, le temps de la panne.
           </small>
         </>}

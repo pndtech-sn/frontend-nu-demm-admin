@@ -77,7 +77,7 @@ export default function WolofNdiaye() {
     { cle: 'VOIX_SECOURS_GEMINI', icone: <Sparkles size={18} />, libelle: 'Secours Gemini',
       aide: r.geminiConfigure
         ? 'Phrase pas comprise ou serveur vocal en panne : Gemini (Google) écoute à son tour. Les réponses et les actions restent celles de Ñu Demm.'
-        : 'Clé GEMINI_API_KEY absente sur Render : le secours ne peut pas fonctionner.' },
+        : 'Clé GEMINI_API_KEY absente sur le serveur : le secours ne peut pas fonctionner.' },
   ];
 
   return (
@@ -96,7 +96,7 @@ export default function WolofNdiaye() {
           <AudioLines size={22} color={r.actif ? 'var(--nd-green)' : 'var(--nd-text-muted)'} />
           <b style={{ fontSize: 16 }}>{r.actif ? 'Actif' : 'Inactif'}</b>
           <span className="nd-cell-sub">
-            {!r.configure ? 'Serveur vocal non configuré (VOICE_SERVICE_URL / VOICE_SERVICE_KEY sur Render).'
+            {!r.configure ? 'Serveur vocal non configuré (VOICE_SERVICE_URL / VOICE_SERVICE_KEY sur le serveur).'
               : r.actif ? `Disponible pour ${[r.VOIX_CLIENT_ACTIF && 'les clients', r.VOIX_CHAUFFEUR_ACTIF && 'les chauffeurs'].filter(Boolean).join(' et ')}.`
                 : 'Coupé dans les deux apps.'}
           </span>

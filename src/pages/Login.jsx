@@ -77,7 +77,7 @@ export default function LoginPage() {
     setErr(''); setLoading(true);
     try {
       const res = await apiAuth.login(form);
-      if (!res) throw new Error('Pas de réponse du serveur. Réessayez (le serveur Render peut mettre ~1 min à démarrer).');
+      if (!res) throw new Error('Pas de réponse du serveur. Vérifiez votre connexion internet puis réessayez.');
       if (res.etape === 'CODE') {
         setEtapeCode({ jeton: res.jeton, telephone: res.telephone });
         setCode(''); setAttente(res.delaiSecondes || 60);

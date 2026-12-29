@@ -5,7 +5,7 @@ import { useToast } from '../context/AppContext';
 
 /**
  * Paiements Wave / Orange Money faits dans les apps : interrupteurs, liste, versements aux chauffeurs.
- * L'argent est encaissé par PayTech sur le compte Ñu Demm, puis crédité sur le solde du chauffeur (modèle Yango) ;
+ * L'argent est encaissé par le fournisseur de paiement (Bictorys) sur le compte Ñu Demm, puis crédité sur le solde du chauffeur (modèle Yango) ;
  * et les remboursements se font à la main (référence obligatoire).
  */
 const STATUTS = {
@@ -28,6 +28,9 @@ export default function PaiementsEnLigne() {
   const argent = Auth.argent();
   const regles = Auth.regles();
 
+  // Fournisseur actif et ce qu'il sait faire (envoyés par le serveur ; Bictorys par défaut)
+  const fournisseur = d?.fournisseur || 'Bictorys';
+  const remboursementAuto = d?.remboursementAuto === true;
   const charger = () => Promise.all([apiPaiements.liste(), apiControle.config()])
     .then(([p, c]) => { setD(p); setCfg(c); })
     .catch(e => toast(e.message, 'error'));
@@ -35,7 +38,7 @@ export default function PaiementsEnLigne() {
 
   const basculer = async (cle, v) => {
     if (cle === 'PAIEMENT_EN_LIGNE' && v && !window.confirm(
-      "Ouvrir le paiement Wave / Orange Money dans les apps ?\nÀ faire seulement quand les clés des fournisseurs sont dans Render et testées.")) return;
+      "Ouvrir le paiement Wave / Orange Money dans les apps ?\nÀ faire seulement quand les clés du fournisseur de paiement sont sur le serveur et testées.")) return;
     setBusy(cle);
     try { await apiControle.modifierConfig({ [cle]: String(v) }); await charger(); toast('Réglage enregistré', 'success'); }
     catch (e) { toast(e.message, 'error'); }
@@ -49,11 +52,11 @@ export default function PaiementsEnLigne() {
     setBusy('');
   };
 
-  /** Remboursement lancé chez PayTech (paiement entier) ; confirmé automatiquement à la fin */
-  const rembourserPaytech = async p => {
-    if (!window.confirm(`Rembourser ${money(p.montantRembourse)} au client par PayTech ?`)) return;
+  /** Remboursement lancé chez le fournisseur (paiement entier, s'il sait le faire) ; confirmé automatiquement à la fin */
+  const rembourserFournisseur = async p => {
+    if (!window.confirm(`Rembourser ${money(p.montantRembourse)} au client par ${fournisseur} ?`)) return;
     setBusy(p.reference);
-    try { await apiPaiements.rembourserPaytech(p.reference); toast('Remboursement lancé chez PayTech', 'success'); await charger(); }
+    try { await apiPaiements.rembourserFournisseur(p.reference); toast(`Remboursement lancé chez ${fournisseur}`, 'success'); await charger(); }
     catch (e) { toast(e.message, 'error'); }
     finally { setBusy(null); }
   };
@@ -98,9 +101,9 @@ export default function PaiementsEnLigne() {
       </div>
       <div className="nd-card-body">
         <p className="nd-cell-sub" style={{ marginTop: 0 }}>
-          Le client paie dans l'app (PayTech) ; l'argent est crédité sur le solde Ñu Demm du chauffeur, qui le retire quand il veut. La commission est retirée de son solde, comme pour les espèces.
+          Le client paie dans l'app ({fournisseur}) ; l'argent est crédité sur le solde Ñu Demm du chauffeur, qui le retire quand il veut. La commission est retirée de son solde, comme pour les espèces.
           {m.simulation && <b> Serveur en simulation : aucun argent réel.</b>}
-          {!m.simulation && (m.moyens || []).length === 0 && actif && <b> Aucun fournisseur prêt : ajoutez les clés Wave / Orange Money dans Render.</b>}
+          {!m.simulation && (m.moyens || []).length === 0 && actif && <b> Aucun fournisseur prêt : ajoutez les clés du fournisseur de paiement sur le serveur.</b>}
         </p>
         <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', marginBottom: 12 }}>
           {[['PAIEMENT_EN_LIGNE', 'Paiement en ligne'], ['PAIEMENT_WAVE', 'Wave'], ['PAIEMENT_ORANGE_MONEY', 'Orange Money']].map(([cle, nom]) => (
@@ -164,7 +167,7 @@ export default function PaiementsEnLigne() {
                     {p.montantVerse != null && p.montantVerse !== p.montant && <div className="nd-cell-sub">Part chauffeur : {money(p.montantVerse)}</div>}</td>
                   <td>{p.montantRembourse > 0 ? (
                     <><span className={`nd-badge ${p.remboursementStatut === 'FAIT' ? 'badge-success' : p.remboursementStatut === 'EN_COURS' ? 'badge-warning' : 'badge-danger'}`}>
-                      {p.remboursementStatut === 'FAIT' ? 'Remboursé' : p.remboursementStatut === 'EN_COURS' ? 'Remboursement en cours (PayTech)' : 'À rembourser'} {money(p.montantRembourse)}</span>
+                      {p.remboursementStatut === 'FAIT' ? 'Remboursé' : p.remboursementStatut === 'EN_COURS' ? `Remboursement en cours (${fournisseur})` : 'À rembourser'} {money(p.montantRembourse)}</span>
                       {p.remboursementReference && <div className="nd-cell-sub">Réf. {p.remboursementReference}</div>}</>
                   ) : <span className="nd-cell-sub">—</span>}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
@@ -172,9 +175,9 @@ export default function PaiementsEnLigne() {
                       <button className="nd-btn nd-btn-outline nd-btn-sm" disabled={busy === p.reference} onClick={() => verser(p.reference)}>
                         <Send size={13} /> Réessayer
                       </button>)}
-                    {argent && p.remboursementStatut === 'A_FAIRE' && p.montantRembourse === p.montant && (
-                      <><button className="nd-btn nd-btn-primary nd-btn-sm" disabled={busy === p.reference} onClick={() => rembourserPaytech(p)}>
-                        Rembourser par PayTech
+                    {argent && remboursementAuto && p.remboursementStatut === 'A_FAIRE' && p.montantRembourse === p.montant && (
+                      <><button className="nd-btn nd-btn-primary nd-btn-sm" disabled={busy === p.reference} onClick={() => rembourserFournisseur(p)}>
+                        Rembourser par {fournisseur}
                       </button>{' '}</>
                     )}
                     {argent && p.remboursementStatut === 'A_FAIRE' && (
