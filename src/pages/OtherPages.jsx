@@ -12,6 +12,7 @@ import { useTriPeriode } from '../components/TriPeriode';
 import { useToast } from '../context/AppContext';
 import { telephoneValide } from '../components/DoubleVerifAdmins';
 import StatsLivraisons from '../components/StatsLivraisons';
+import RolesModules from '../components/RolesModules';
 
 /** Photos du colis (commande, retrait, remise), chargées avec le jeton de l'admin */
 function PhotosColis({ id }) {
@@ -371,6 +372,9 @@ export function Admins() {
           </tbody>
         </table>
       </div></div></div>
+
+      {/* Modules ouverts à chaque rôle : réglés par le super-admin seulement */}
+      {Auth.role() === 'SUPER_ADMIN' && <RolesModules />}
 
       <Modal open={modal} title="Nouvel Administrateur" onClose={()=>setModal(false)}
         footer={<><button className="nd-btn nd-btn-outline" onClick={()=>setModal(false)}>Annuler</button>

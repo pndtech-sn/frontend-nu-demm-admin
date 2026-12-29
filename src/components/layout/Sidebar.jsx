@@ -9,6 +9,7 @@ import { Auth } from '../../services/api';
 import { Avatar, RoleBadge } from '../ui';
 import { useAuth, useTheme } from '../../context/AppContext';
 import { useNouveautes } from './nouveautes';
+import { useModules } from './useModules';
 
 /** Icônes du menu (lignes fines, comme les apps professionnelles). */
 export const ICONES = {
@@ -87,6 +88,7 @@ export default function Sidebar({ collapsed, onToggle }) {
   const { theme, setDark, setLight } = useTheme();
   const remaining = Auth.tokenRemainingMinutes();
   const nouveautes = useNouveautes();
+  useModules();
 
   return (
     <aside className={`nd-sidebar${collapsed ? ' collapsed' : ''}`}>

@@ -64,6 +64,8 @@ const EP = {
 export const Auth = {
   K_TOKEN: 'nd2_token',
   K_USER:  'nd2_user',
+  /** Modules ouverts au rôle, réglés par le super-admin (page Administrateurs), reçus du serveur */
+  K_MODULES: 'nd2_modules',
   token()  { return localStorage.getItem(this.K_TOKEN); },
   user()   { try { return JSON.parse(localStorage.getItem(this.K_USER)); } catch { return null; } },
   logged() { return !!this.token() && !this.isTokenExpired(); },
@@ -93,14 +95,33 @@ export const Auth = {
   save(token, user) {
     localStorage.setItem(this.K_TOKEN, token);
     localStorage.setItem(this.K_USER, JSON.stringify(user));
+    localStorage.removeItem(this.K_MODULES);
+  },
+  /** Liste du serveur (null tant qu'elle n'est pas arrivée : on se sert alors de PERMS) */
+  modulesServeur() {
+    try { const m = JSON.parse(localStorage.getItem(this.K_MODULES)); return Array.isArray(m) ? m : null; } catch { return null; }
+  },
+  /** Demande au serveur les modules du compte ; prévient le menu et les pages (évènement nd-modules) */
+  async chargerModules() {
+    try {
+      const r = await get('/api/admin/mes-modules');
+      if (!Array.isArray(r?.modules)) return;
+      const avant = localStorage.getItem(this.K_MODULES), apres = JSON.stringify(r.modules);
+      if (avant !== apres) {
+        localStorage.setItem(this.K_MODULES, apres);
+        window.dispatchEvent(new Event('nd-modules'));
+      }
+    } catch { /* serveur plus ancien ou hors ligne : on garde PERMS */ }
   },
   /** raison : 'expiree' (session finie) ou 'fermee' (fermée à distance) → message sur la page de connexion */
   logout(raison) {
     localStorage.removeItem(this.K_TOKEN);
     localStorage.removeItem(this.K_USER);
+    localStorage.removeItem(this.K_MODULES);
     if (raison) sessionStorage.setItem('nd2_fin_session', raison);
     window.location.href = '/login';
   },
+  /** Listes par défaut (les mêmes que le serveur) : servent tant que la liste du serveur n'est pas arrivée */
   PERMS: {
     SUPER_ADMIN: ['*'],
     ADMIN:       ['dashboard','supervision','commande-telephone','sos','entreprises','chauffeurs','documents','identite','clients','comptes-pro','suppressions','sessions','commandes','livraisons','envois-colis','finances','litiges','rapports-finance','trajets','vehicules','reservations','notifications','publicites','contenus','tarifs','controle','regions','admins','audit','settings'],
@@ -123,6 +144,9 @@ export const Auth = {
   can(mod) {
     // L'espace « Mon entreprise » n'a de sens que pour le gérant d'une entreprise de transport
     if (mod === 'mon-entreprise' || mod.startsWith('ent-')) return this.role() === 'GESTIONNAIRE_FLOTTE';
+    if (this.role() === 'SUPER_ADMIN') return true;
+    const serveur = this.modulesServeur();
+    if (serveur) return serveur.includes(mod);
     const perms = this.PERMS[this.role()] || [];
     return perms.includes('*') || perms.includes(mod);
   },
@@ -349,6 +373,13 @@ export const apiFiche = {
 };
 
 // ─── Pilotage (routes réservées aux admins) ───────────────────
+/** Modules de l'admin ouverts à chaque rôle (tableau réservé au super-admin) */
+export const apiModules = {
+  tableau:       ()  => get('/api/admin/roles-modules'),
+  modifier:      d   => put('/api/admin/roles-modules', d),
+  reinitialiser: ()  => del('/api/admin/roles-modules'),
+};
+
 export const apiAdmin = {
   /** Indicateurs clés + courbe des 14 derniers jours (calculés côté serveur). */
   dashboard: () => get(EP.ADMIN_DASHBOARD),
