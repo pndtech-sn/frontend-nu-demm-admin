@@ -140,7 +140,11 @@ export default function Finances() {
   const [fiche, setFiche] = useState(null);
   const [reco, setReco] = useState(null);
   const [recherche, setRecherche] = useState('');
-  const [onglet, setOnglet] = useState('TRAITER');
+  // Lien direct vers un onglet (ex. /finances?onglet=PAIEMENTS depuis Paramètres)
+  const [onglet, setOnglet] = useState(() => {
+    const o = new URLSearchParams(window.location.search).get('onglet');
+    return ['TRAITER', 'SOLDES', 'PAIEMENTS', 'RECOMPENSES', 'REGLAGES'].includes(o) ? o : 'TRAITER';
+  });
   const [aTraiter, setATraiter] = useState({ retraits: 0 });
 
   const charger = async () => {

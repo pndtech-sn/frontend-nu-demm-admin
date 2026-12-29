@@ -122,6 +122,13 @@ export default function PaiementsEnLigne() {
           ))}
           <small className="nd-cell-sub">Un acompte jamais payé (échec, annulation) libère la place aussitôt.</small>
         </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+          <b>Temps pour payer un acompte :</b>
+          <input key={cfg.PAIEMENT_DELAI_MINUTES} className="nd-input" type="number" min={1} max={120} style={{ maxWidth: 90 }}
+            defaultValue={cfg.PAIEMENT_DELAI_MINUTES || '15'} disabled={!regles || busy === 'PAIEMENT_DELAI_MINUTES'}
+            onBlur={e => { const v = e.target.value.trim(); if (v && v !== (cfg.PAIEMENT_DELAI_MINUTES || '15')) basculer('PAIEMENT_DELAI_MINUTES', v); }} />
+          <span className="nd-cell-sub">minutes ; après ce délai, la réservation non payée est libérée</span>
+        </div>
         {/* Mode test : tout le parcours (paiement simulé, commissions, solde, recharges) pour quelques numéros seulement */}
         <div style={{ background: '#FFF4E5', borderRadius: 10, padding: 12, marginBottom: 14 }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>

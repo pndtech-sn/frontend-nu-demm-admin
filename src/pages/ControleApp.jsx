@@ -3,6 +3,7 @@ import { apiControle, Audit, Auth } from '../services/api';
 import FermerSessions from '../components/FermerSessions';
 import CompteurSms from '../components/CompteurSms';
 import DoubleVerifAdmins from '../components/DoubleVerifAdmins';
+import ReglagesFetes, { erreurFetes } from '../components/ReglagesFetes';
 import { Spinner } from '../components/ui';
 import { useToast } from '../context/AppContext';
 
@@ -123,6 +124,8 @@ export default function ControleApp({ mode = 'apps' }) {
         toast(`${nom} : entre ${min} et ${max}`, 'warning'); return;
       }
     }
+    const fetes = erreurFetes(form);
+    if (fetes) { toast(fetes, 'warning'); return; }
     if (!rayonsRegionsValides(form.RECHERCHE_RAYON_REGIONS)) {
       toast('Rayon par région : « REGION:km », séparés par des virgules (ex. TAMBACOUNDA:25)', 'warning'); return;
     }
@@ -318,7 +321,7 @@ export default function ControleApp({ mode = 'apps' }) {
         <div className="nd-card-header"><span className="nd-card-title">✨ Effets visuels des apps</span></div>
         <div className="nd-card-body">
           <small className="nd-cell-sub" style={{ display: 'block', marginBottom: 12 }}>
-            Ciel animé sur les barres du haut, les menus et le centre de notifications des deux apps.
+            Ciel animé sur les barres du haut, les menus et le centre de notifications des deux apps (les fêtes se règlent juste en dessous).
             Les apps relisent ces réglages toutes les 30 secondes : pas besoin de les fermer.
           </small>
           <div className="nd-form-group" style={{ marginBottom: 14 }}>
@@ -332,21 +335,6 @@ export default function ControleApp({ mode = 'apps' }) {
               <option value="ORAGE">Orage : pluie + éclairs</option>
               <option value="AUCUN">Aucun effet</option>
             </select>
-          </div>
-          <div className="nd-form-group" style={{ marginBottom: 14 }}>
-            <label>Thème de fête</label>
-            <select className="nd-input" style={{ maxWidth: 420 }} value={form.THEME_FETE || 'AUCUN'}
-              onChange={e => set('THEME_FETE', e.target.value)}>
-              <option value="AUCUN">Aucun (ciel normal)</option>
-              <option value="TABASKI">🐑 Tabaski : croissant et étoiles dorés</option>
-              <option value="KORITE">🌙 Korité : croissant et étoiles dorés</option>
-              <option value="MAGAL">✨ Magal : rayons de lumière dorée</option>
-              <option value="NOEL">❄️ Noël : flocons de neige</option>
-              <option value="NOUVEL_AN">🎆 Nouvel An : feux d'artifice</option>
-              <option value="CAN">⚽ CAN / Lions : confettis vert-jaune-rouge</option>
-              <option value="INDEPENDANCE">🇸🇳 4 avril : ruban et étoile verte</option>
-            </select>
-            <small className="nd-cell-sub">Remplace le soleil / la lune sur les barres des deux apps, en direct. Pensez à remettre « Aucun » après la fête.</small>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
             {[['ECLAIRS_BARRES_SECONDES', 'Éclairs des barres du haut et menus', '5'],
@@ -365,6 +353,8 @@ export default function ControleApp({ mode = 'apps' }) {
           </div>
         </div>
       </div>
+
+      <ReglagesFetes form={form} set={set} modifiable={['SUPER_ADMIN', 'ADMIN'].includes(Auth.role())} />
 
       <div className="nd-card" style={{ marginTop: 16 }}>
         <div className="nd-card-header"><span className="nd-card-title">⏱️ Demandes chez le chauffeur</span></div>

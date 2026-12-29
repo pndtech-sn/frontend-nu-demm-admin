@@ -1,269 +1,121 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiControle, apiContenus, Audit, Auth, getBaseUrl, setBaseUrl } from '../services/api';
+import { apiControle, Audit, Auth, getBaseUrl, setBaseUrl } from '../services/api';
 import { Spinner } from '../components/ui';
 import { useToast } from '../context/AppContext';
 
 /**
- * Paramètres : tout vient du serveur et s'enregistre sur le serveur (avant : valeurs écrites en dur, boutons sans effet).
- *  - coordonnées du service client (mêmes textes que « Contenus ») ;
- *  - réglages du serveur, groupés et expliqués (le serveur contrôle chaque valeur) ;
- *  - réglages gérés ailleurs (finances, prix) : affichés avec un lien vers leur page.
+ * Paramètres : le sommaire de tous les réglages. Chaque réglage se modifie à UN seul endroit (sa page) ;
+ * ici on le retrouve par la recherche et on y va en un clic. Avant, la même valeur se modifiait ici ET sur sa
+ * page (Contrôle des apps, Finances…), ce qui prêtait à confusion.
+ * Seul réglage propre à cette page : l'adresse du serveur utilisée par cet ordinateur.
  */
 
-const SUPPORT = [
-  ['SUPPORT_TELEPHONE', 'Téléphone du service client', 'Bouton « Appeler le service client » des deux apps', '+221 77 000 00 00'],
-  ['SUPPORT_WHATSAPP', 'WhatsApp du service client', 'Bouton « Écrire sur WhatsApp »', '+221 77 000 00 00'],
-  ['SUPPORT_EMAIL', 'E-mail du support', 'Pages Support et Confidentialité', 'support@...'],
-  ['SUPPORT_HORAIRES', 'Horaires du support', 'Affichés dans la page Support', 'Tous les jours, de 8h à 20h'],
-];
-
-/** [clé, libellé, explication, type?, options?] — type : bool | nombre | texte | choix */
-const GROUPES = [
-  ['🛠 Maintenance et mises à jour', [
-    ['MAINTENANCE_CLIENT', "Maintenance de l'app client", 'Les clients voient le message de maintenance', 'bool'],
-    ['MAINTENANCE_CHAUFFEUR', "Maintenance de l'app chauffeur", 'Les chauffeurs voient le message de maintenance', 'bool'],
-    ['MAINTENANCE_MESSAGE', 'Message de maintenance', '', 'texte'],
-    ['VERSION_MIN_CLIENT', 'Version minimale (client)', 'Plus ancienne = mise à jour obligatoire (ex. 1.2.0)'],
-    ['VERSION_MIN_CHAUFFEUR', 'Version minimale (chauffeur)', ''],
-    ['MAJ_AUTO_CLIENT', 'Mise à jour obligatoire automatique (client)', 'Après le délai ci-dessous, la version du store devient obligatoire', 'bool'],
-    ['MAJ_AUTO_CHAUFFEUR', 'Mise à jour obligatoire automatique (chauffeur)', '', 'bool'],
-    ['MAJ_AUTO_DELAI_HEURES', 'Délai avant mise à jour obligatoire (heures)', '', 'nombre'],
-    ['LIEN_PLAY_CLIENT', 'Lien Play Store (client)', '', 'texte'],
-    ['LIEN_APPLE_CLIENT', 'Lien App Store (client)', '', 'texte'],
-    ['LIEN_PLAY_CHAUFFEUR', 'Lien Play Store (chauffeur)', '', 'texte'],
-    ['LIEN_APPLE_CHAUFFEUR', 'Lien App Store (chauffeur)', '', 'texte'],
+/** [module (droits), titre, description, lien, [[test de clé, libellé]]] */
+const PAGES = [
+  ['controle', '📱 Contrôle des apps', 'Maintenance, versions, effets du ciel, fêtes, demandes, recherche, prix, livraison, code SMS', '/controle', [
+    [k => /^(MAINTENANCE_(CLIENT|CHAUFFEUR|MESSAGE))$/.test(k), 'Maintenance des apps et message'],
+    [k => /^(VERSION_MIN_|MAJ_AUTO_|LIEN_(PLAY|APPLE)_)/.test(k), 'Version minimale, mise à jour obligatoire, liens des stores'],
+    [k => k === 'CIEL_MODE' || k.startsWith('ECLAIRS_'), 'Effets du ciel (éclairs, soleil, pluie)'],
+    [k => ['THEME_FETE', 'FETE_MESSAGE', 'FETE_DECOR'].includes(k) || k.startsWith('FETES_'), 'Fêtes : calendrier (Nouvel An, Tabaski, Octobre rose…), thème forcé, décor, messages'],
+    [k => k === 'DELAI_REPONSE_CHAUFFEUR', 'Temps pour accepter une demande'],
+    [k => k.startsWith('RECHERCHE_'), 'Recherche des chauffeurs (rayons par service et par région)'],
+    [k => k.startsWith('HAUSSE_') || k.startsWith('OFFRE'), 'Prix négociés (hausses du client, offres des chauffeurs)'],
+    [k => ['REMISE_SECURISEE', 'COLIS_SMS_DESTINATAIRE', 'FRAIS_ARRET', 'PRIX_AIDE_CHARGEMENT'].includes(k) || k.startsWith('ASSURANCE_'), 'Livraison et Cargo (code de remise, SMS, arrêts, assurance)'],
+    [k => k.startsWith('OTP_'), 'Code SMS à la connexion, numéros de démonstration'],
+    [k => k === 'DOCUMENTS_OBLIGATOIRES', 'Documents obligatoires des chauffeurs'],
   ]],
-  ['🔐 Connexion et sécurité', [
-    ['OTP_OBLIGATOIRE', 'Code SMS obligatoire à la connexion', 'À activer quand tout le monde a la nouvelle version des apps', 'bool'],
-    ['OTP_DEMO_TELEPHONES', 'Numéros de démonstration (stores)', 'Séparés par des virgules ; ils se connectent avec le code ci-dessous', 'texte'],
-    ['OTP_DEMO_CODE', 'Code de démonstration', 'Pour les vérificateurs Apple / Google', 'texte'],
-    ['SESSION_CLIENT_JOURS', 'Durée de session client (jours)', 'Sans ouvrir l\'app pendant cette durée, il faut se reconnecter', 'nombre'],
-    ['SESSION_CHAUFFEUR_JOURS', 'Durée de session chauffeur (jours)', '', 'nombre'],
-    ['SESSION_ADMIN_HEURES', "Durée de session de l'admin (heures)", '', 'nombre'],
-    ['ALERTE_INACTIVITE_JOURS', "Alerte d'inactivité (jours)", 'Comptes signalés « inactifs » dans les listes', 'nombre'],
-    ['DOCUMENTS_OBLIGATOIRES', 'Documents obligatoires pour les chauffeurs', 'Permis, carte grise… validés avant de recevoir des demandes', 'bool'],
-    ['MODE_TEST_ACTIF', 'Mode test', 'Les numéros ci-dessous testent les nouveautés avant tout le monde', 'bool'],
-    ['MODE_TEST_TELEPHONES', 'Numéros des testeurs', 'Séparés par des virgules', 'texte'],
+  ['sessions', '🔐 Sessions & connexion', 'Durée des sessions, comptes inactifs, double vérification des admins', '/sessions', [
+    [k => k.startsWith('SESSION_'), 'Durée des sessions (clients, chauffeurs, admins)'],
+    [k => k === 'ALERTE_INACTIVITE_JOURS', "Alerte d'inactivité"],
+    [k => k === 'ADMIN_DOUBLE_VERIF', 'Double vérification des administrateurs'],
   ]],
-  ['🚗 Courses et livraisons', [
-    ['DELAI_REPONSE_CHAUFFEUR', 'Temps pour accepter une demande (secondes)', '', 'nombre'],
-    ['OFFRES_CHAUFFEUR', 'Les chauffeurs peuvent proposer un autre prix', '', 'bool'],
-    ['OFFRE_DUREE_SECONDES', "Durée d'une proposition de prix (secondes)", '', 'nombre'],
-    ['HAUSSE_MAX', 'Hausses de prix possibles par le client', 'Nombre de fois où le client peut augmenter son prix', 'nombre'],
-    ['HAUSSE_PLAFOND_POURCENT', 'Plafond de hausse du client (%)', '', 'nombre'],
-    ['REMISE_SECURISEE', 'Code de remise du colis obligatoire', 'Le destinataire donne un code au livreur', 'bool'],
-    ['COLIS_SMS_DESTINATAIRE', 'SMS au destinataire du colis', 'Code de retrait envoyé par SMS (Allô Sénégal)', 'bool'],
-    ['FRAIS_ARRET', "Frais par arrêt d'une tournée (F)", '', 'nombre'],
-    ['PRIX_AIDE_CHARGEMENT', 'Aide au chargement (F)', 'Option Cargo', 'nombre'],
-    ['ASSURANCE_POURCENT', 'Assurance du colis (% de la valeur)', '', 'nombre'],
-    ['ASSURANCE_MIN', 'Assurance minimum (F)', '', 'nombre'],
-    ['ASSURANCE_VALEUR_MAX', 'Valeur maximum assurée (F)', '', 'nombre'],
+  ['contenus', '☎ Textes des apps', 'Coordonnées du service client, pages Conditions, FAQ, À propos', '/contenus', [
+    [() => false, 'Téléphone, WhatsApp, e-mail et horaires du service client'],
   ]],
-  ['💳 Paiement en ligne', [
-    ['PAIEMENT_EN_LIGNE', 'Paiement en ligne ouvert', 'Wave / Orange Money dans les apps (il faut aussi les clés PayTech)', 'bool'],
-    ['PAIEMENT_WAVE', 'Wave', '', 'bool'],
-    ['PAIEMENT_ORANGE_MONEY', 'Orange Money', '', 'bool'],
-    ['PAIEMENT_DELAI_MINUTES', 'Temps pour payer (minutes)', 'Après ce délai, le paiement est abandonné', 'nombre'],
-    ['RESERVATION_SANS_PAIEMENT', 'Réservation quand le paiement en ligne est fermé', '', 'choix', [['SANS_ACOMPTE', 'Acceptée, tout se paie au chauffeur'], ['REFUS', 'Refusée']]],
+  ['finances', '💳 Paiements en ligne', 'Wave, Orange Money, réservation sans paiement, mode test', '/finances?onglet=PAIEMENTS', [
+    [k => k.startsWith('PAIEMENT_') || k === 'RESERVATION_SANS_PAIEMENT', 'Paiement en ligne, Wave, Orange Money, temps pour payer'],
+    [k => k.startsWith('MODE_TEST_'), 'Mode test et numéros des testeurs'],
   ]],
-  ['↩ Annulations et pénalités', [
-    ['ANNUL_GRACE_MIN', 'Annulation gratuite (minutes après acceptation)', '', 'nombre'],
-    ['ANNUL_FRAIS_COURSE', "Frais d'annulation d'une course (F)", '', 'nombre'],
-    ['ANNUL_FRAIS_LIVRAISON', "Frais d'annulation d'une livraison (F)", '', 'nombre'],
-    ['ANNUL_RETARD_MIN', 'Retard du chauffeur autorisé (minutes)', 'Au-delà, le client annule sans frais', 'nombre'],
-    ['ANNUL_ATTENTE_MIN', 'Attente du client au départ (minutes)', '', 'nombre'],
-    ['PENALITE_ABANDONS_MAX', 'Abandons avant une pause (chauffeur)', '', 'nombre'],
-    ['PENALITE_BLOCAGE_MIN', 'Durée de la pause (minutes)', '', 'nombre'],
-    ['ANNUL_RESA_HEURES_GRATUIT', 'Réservation : annulation gratuite jusqu\'à (heures avant)', '', 'nombre'],
-    ['ANNUL_RESA_HEURES_TARDIF', 'Réservation : annulation tardive (heures avant)', '', 'nombre'],
-    ['ANNUL_RESA_POURCENT_TARDIF', "Réservation : part de l'avance gardée si tardive (%)", '', 'nombre'],
-    ['PENALITE_ANNULATION_TRAJET', "Pénalité si le chauffeur annule un trajet (F)", '', 'nombre'],
+  ['finances', '💰 Modèle économique et annulations', 'Commission, solde, défis, fidélité, parrainage, frais et pénalités', '/finances?onglet=REGLAGES', [
+    [k => k.startsWith('ECO_'), 'Commission, solde prépayé, retraits, défis, fidélité, parrainage'],
+    [k => k.startsWith('ANNUL_') || k.startsWith('PENALITE_'), "Frais d'annulation et pénalités"],
   ]],
-  ['🎨 Apparence des apps', [
-    ['CIEL_MODE', 'Effets du ciel', 'Sur les barres du haut des deux apps', 'choix', [['AUTO', 'Automatique : éclairs + soleil le jour, lune et étoiles la nuit'], ['ECLAIRS', 'Éclairs seulement'], ['ASTRES', 'Soleil / lune et étoiles seulement'], ['PLUIE', 'Pluie'], ['ORAGE', 'Orage : pluie + éclairs'], ['AUCUN', 'Aucun effet']]],
-    ['THEME_FETE', 'Thème de fête', 'Pensez à remettre « Aucun » après la fête', 'choix', [['AUCUN', 'Aucun'], ['TABASKI', '🐑 Tabaski'], ['KORITE', '🌙 Korité'], ['MAGAL', '✨ Magal'], ['NOEL', '❄️ Noël'], ['NOUVEL_AN', '🎆 Nouvel An'], ['CAN', '⚽ CAN / Lions'], ['INDEPENDANCE', '🇸🇳 4 avril']]],
-    ['ECLAIRS_BARRES_SECONDES', 'Éclairs des barres (secondes)', '', 'nombre'],
-    ['ECLAIRS_NOTIFS_SECONDES', 'Éclairs des notifications (secondes)', '', 'nombre'],
+  ['tarifs', '🏷 Tarifs', 'Grilles de prix, prix par région, majorations', '/tarifs', [
+    [k => k === 'TARIF_REGIONS', 'Prix par région'],
+    [k => k.startsWith('MAJORATION_'), 'Majorations (heures de pointe, pluie, forte demande)'],
   ]],
-  ['🎙 Assistant vocal Wolof Ndiaye', [
-    ['VOIX_CLIENT_ACTIF', 'Assistant dans l\'app client', '', 'bool'],
-    ['VOIX_CHAUFFEUR_ACTIF', 'Assistant dans l\'app chauffeur', '', 'bool'],
-    ['VOIX_REPONSE_VOCALE', 'Réponses lues à voix haute', 'Voix wolof du serveur (il faut aussi VOICE_TTS_ACTIVE sur Render)', 'bool'],
-    ['VOIX_SECOURS_GEMINI', 'Secours Gemini', 'Si le service vocal ne comprend pas', 'bool'],
+  ['entreprises', '🚌 Entreprises de transport', "Prix des abonnements, jours d'essai, rappels", '/entreprises', [
+    [k => k.startsWith('ABONNEMENT_'), "Abonnements : essai, grâce, rappels, remises"],
+  ]],
+  ['wolof-ndiaye', '🎙 Wolof Ndiaye', 'Assistant vocal des deux apps', '/wolof-ndiaye', [
+    [k => k.startsWith('VOIX_'), 'Assistant dans chaque app, réponses à voix haute, secours Gemini'],
   ]],
 ];
-
-/** Réglés sur leur propre page (format particulier, motif obligatoire…) */
-const AILLEURS = [
-  [k => k.startsWith('ECO_'), 'Modèle économique (commission, solde, défis…)', '/finances', 'Finances → Réglages (avec motif)'],
-  [k => k === 'TARIF_REGIONS' || k.startsWith('MAJORATION_'), 'Prix par région et majorations', '/tarifs', 'Tarifs'],
-];
-const CACHES = k => k.startsWith('VERSION_STORE_') || k === 'VERSIONS_VERIFIEES_LE' || k === 'LIEN_STORE_CLIENT' || k === 'LIEN_STORE_CHAUFFEUR';
-
-function Editeur({ type, options, valeur, onChange, desactive }) {
-  if (type === 'bool') {
-    const on = valeur === 'true';
-    return (
-      <button type="button" disabled={desactive} onClick={() => onChange(on ? 'false' : 'true')}
-        className={`nd-btn nd-btn-sm ${on ? 'nd-btn-primary' : 'nd-btn-outline'}`} style={{ minWidth: 92 }}>
-        {on ? '✓ Activé' : '✕ Désactivé'}
-      </button>
-    );
-  }
-  if (type === 'choix') {
-    return (
-      <select className="nd-input nd-select" disabled={desactive} value={valeur} onChange={e => onChange(e.target.value)} style={{ maxWidth: 280 }}>
-        {(options || []).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        {!(options || []).some(([v]) => v === valeur) && <option value={valeur}>{valeur}</option>}
-      </select>
-    );
-  }
-  return (
-    <input className="nd-input" disabled={desactive} value={valeur} inputMode={type === 'nombre' ? 'numeric' : undefined}
-      onChange={e => onChange(e.target.value)} style={{ maxWidth: type === 'nombre' ? 130 : 380 }} />
-  );
-}
+/** Écrits par le serveur lui-même (versions lues sur les stores…) : pas de page */
+const INTERNES = k => k.startsWith('VERSION_STORE_') || k === 'VERSIONS_VERIFIEES_LE' || k.startsWith('LIEN_STORE_');
 
 export default function Parametres() {
   const toast = useToast();
   const [config, setConfig] = useState(null);
-  const [textes, setTextes] = useState({});
-  const [brouillon, setBrouillon] = useState({});
-  const [brouillonTextes, setBrouillonTextes] = useState({});
   const [recherche, setRecherche] = useState('');
-  const [saving, setSaving] = useState(false);
   const [baseUrl, setBaseUrlState] = useState(getBaseUrl());
-  const modifiable = ['SUPER_ADMIN', 'ADMIN'].includes(Auth.role());
 
-  const charger = async () => {
-    try {
-      const [c, t] = await Promise.all([apiControle.config(), apiContenus.textes().catch(() => [])]);
-      setConfig(c || {});
-      const m = {};
-      (t || []).forEach(x => { m[x.cle] = x; });
-      setTextes(m);
-      setBrouillon({}); setBrouillonTextes({});
-    } catch (e) { toast(e.message, 'error'); }
-  };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { charger(); }, []);
+  useEffect(() => { apiControle.config().then(setConfig).catch(e => toast(e.message, 'error')); }, []);
 
-  const connues = useMemo(() => new Set(GROUPES.flatMap(([, l]) => l.map(x => x[0]))), []);
-  const autres = useMemo(() => Object.keys(config || {}).filter(k => !connues.has(k) && !CACHES(k) && !AILLEURS.some(([f]) => f(k))), [config, connues]);
+  const cles = useMemo(() => Object.keys(config || {}), [config]);
+  /** Réglages du serveur rangés sur aucune page : à signaler (ne devrait pas arriver) */
+  const sansPage = useMemo(() => cles.filter(k => !INTERNES(k) && !PAGES.some(([, , , , l]) => l.some(([f]) => f(k)))), [cles]);
 
   if (!config) return <Spinner center />;
 
-  const val = k => brouillon[k] ?? config[k] ?? '';
-  const valTexte = k => brouillonTextes[k] ?? textes[k]?.contenu ?? '';
-  const nbModifs = Object.keys(brouillon).filter(k => brouillon[k] !== (config[k] ?? '')).length
-    + Object.keys(brouillonTextes).filter(k => brouillonTextes[k] !== (textes[k]?.contenu ?? '')).length;
   const q = recherche.trim().toLowerCase();
-  const visible = (k, l, d) => !q || [k, l, d].some(x => String(x || '').toLowerCase().includes(q));
-
-  const enregistrer = async () => {
-    const cles = Object.keys(brouillon).filter(k => brouillon[k] !== (config[k] ?? ''));
-    const textesModifies = Object.keys(brouillonTextes).filter(k => brouillonTextes[k] !== (textes[k]?.contenu ?? ''));
-    if (!window.confirm(`Enregistrer ${cles.length + textesModifies.length} modification(s) ? Elles s'appliquent tout de suite.`)) return;
-    setSaving(true);
-    try {
-      if (cles.length) {
-        const valeurs = Object.fromEntries(cles.map(k => [k, brouillon[k]]));
-        await apiControle.modifierConfig(valeurs);
-        Audit.log('MODIF_PARAMETRES', cles.map(k => `${k}=${brouillon[k]}`).join(', '));
-      }
-      for (const k of textesModifies) {
-        await apiContenus.modifierTexte(k, { titre: textes[k]?.titre || '', contenu: brouillonTextes[k] });
-      }
-      if (textesModifies.length) Audit.log('MODIF_CONTENU', textesModifies.join(', '));
-      toast('Paramètres enregistrés', 'success');
-      await charger();
-    } catch (e) { toast(e.message, 'error'); }
-    finally { setSaving(false); }
-  };
-
-  const ligne = ([k, libelle, aide, type, options]) => {
-    if (!visible(k, libelle, aide) || !(k in config)) return null;
-    const change = brouillon[k] !== undefined && brouillon[k] !== (config[k] ?? '');
-    const t = type || (/^(true|false)$/.test(config[k]) ? 'bool' : /^-?\d+$/.test(config[k]) ? 'nombre' : 'texte');
-    return (
-      <div key={k} className="pm-ligne" style={change ? { background: 'rgba(245,158,11,.08)' } : undefined}>
-        <div className="pm-libelle">
-          <b>{libelle}</b>
-          {aide && <div className="nd-cell-sub">{aide}</div>}
-          <code className="pm-cle">{k}</code>
-        </div>
-        <Editeur type={t} options={options} valeur={val(k)} desactive={!modifiable} onChange={v => setBrouillon(b => ({ ...b, [k]: v }))} />
-      </div>
-    );
-  };
+  const correspond = (...textes) => !q || textes.some(t => String(t || '').toLowerCase().includes(q));
 
   return (
     <div className="fade-in">
       <div className="nd-page-header">
         <div className="nd-page-header-left">
           <h1>Paramètres</h1>
-          <p>Réglages réels du serveur : ils s'appliquent tout de suite aux apps{modifiable ? '' : ' — lecture seule pour votre rôle'}</p>
+          <p>Où se règle chaque chose : un réglage = une seule page. Cherchez, puis ouvrez la page.</p>
         </div>
         <div className="nd-page-header-actions">
-          <div className="nd-search-box"><span>🔍</span><input placeholder="Chercher un réglage..." value={recherche} onChange={e => setRecherche(e.target.value)} /></div>
-          <button className="nd-btn nd-btn-outline" onClick={charger}>↺</button>
-          {nbModifs > 0 && <button className="nd-btn nd-btn-ghost" onClick={() => { setBrouillon({}); setBrouillonTextes({}); }}>Annuler</button>}
-          <button className="nd-btn nd-btn-primary" disabled={!modifiable || !nbModifs || saving} onClick={enregistrer}>
-            {saving ? 'Enregistrement...' : `💾 Enregistrer${nbModifs ? ` (${nbModifs})` : ''}`}
-          </button>
+          <div className="nd-search-box"><span>🔍</span><input autoFocus placeholder="Ex. OTP, commission, Tabaski, WhatsApp…" value={recherche} onChange={e => setRecherche(e.target.value)} /></div>
         </div>
       </div>
 
-      <div className="nd-card" style={{ marginBottom: 16 }}>
-        <div className="nd-card-header"><span className="nd-card-title">☎ Service client</span></div>
-        <div className="nd-card-body" style={{ padding: 0 }}>
-          {SUPPORT.filter(([k, l, d]) => visible(k, l, d)).map(([k, libelle, aide, ph]) => (
-            <div key={k} className="pm-ligne" style={brouillonTextes[k] !== undefined && brouillonTextes[k] !== (textes[k]?.contenu ?? '') ? { background: 'rgba(245,158,11,.08)' } : undefined}>
-              <div className="pm-libelle"><b>{libelle}</b><div className="nd-cell-sub">{aide}</div><code className="pm-cle">{k}</code></div>
-              <input className="nd-input" disabled={!modifiable} placeholder={ph} value={valTexte(k)} style={{ maxWidth: 380 }}
-                onChange={e => setBrouillonTextes(b => ({ ...b, [k]: e.target.value }))} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 16 }}>
+        {PAGES.map(([module, titre, description, lien, liste]) => {
+          const lignes = liste.filter(([f, libelle]) => correspond(titre, description, libelle) || (q && cles.some(k => f(k) && k.toLowerCase().includes(q))));
+          if (!lignes.length) return null;
+          const acces = Auth.can(module);
+          return (
+            <div key={lien} className="nd-card" style={{ display: 'flex', flexDirection: 'column' }}>
+              <div className="nd-card-header"><span className="nd-card-title">{titre}</span></div>
+              <div className="nd-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
+                <small className="nd-cell-sub">{description}</small>
+                <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4, fontSize: 13 }}>
+                  {lignes.map(([, libelle]) => <li key={libelle}>{libelle}</li>)}
+                </ul>
+                <div style={{ marginTop: 'auto' }}>
+                  {acces
+                    ? <Link to={lien} className="nd-btn nd-btn-primary nd-btn-sm">Ouvrir →</Link>
+                    : <small className="nd-cell-sub">Page réservée à d'autres rôles</small>}
+                </div>
+              </div>
             </div>
-          ))}
-          {!valTexte('SUPPORT_TELEPHONE') && <div className="nd-alert nd-alert-warn" style={{ margin: 12 }}>⚠ Sans numéro, le bouton « Appeler le service client » des apps ne peut pas appeler.</div>}
-        </div>
+          );
+        })}
       </div>
 
-      {GROUPES.map(([titre, liste]) => {
-        const lignes = liste.map(ligne).filter(Boolean);
-        if (!lignes.length) return null;
-        return (
-          <div key={titre} className="nd-card" style={{ marginBottom: 16 }}>
-            <div className="nd-card-header"><span className="nd-card-title">{titre}</span></div>
-            <div className="nd-card-body" style={{ padding: 0 }}>{lignes}</div>
-          </div>
-        );
-      })}
-
-      {autres.some(k => visible(k)) && (
-        <div className="nd-card" style={{ marginBottom: 16 }}>
-          <div className="nd-card-header"><span className="nd-card-title">⚙ Autres réglages</span></div>
-          <div className="nd-card-body" style={{ padding: 0 }}>{autres.map(k => ligne([k, k, '']))}</div>
+      {sansPage.length > 0 && (
+        <div className="nd-alert nd-alert-warn" style={{ marginTop: 16 }}>
+          Réglages du serveur sans page dans l'admin : {sansPage.map(k => <code key={k} style={{ marginRight: 6 }}>{k}</code>)}
         </div>
       )}
 
-      <div className="nd-card" style={{ marginBottom: 16 }}>
-        <div className="nd-card-header"><span className="nd-card-title">↗ Réglés sur leur page</span></div>
-        <div className="nd-card-body">
-          {AILLEURS.map(([f, titre, lien, page]) => (
-            <div key={lien} className="nd-detail-row">
-              <span className="nd-detail-label">{titre} <small className="nd-cell-sub">({Object.keys(config).filter(f).length} réglages)</small></span>
-              <Link to={lien} className="nd-btn nd-btn-outline nd-btn-sm">Ouvrir {page}</Link>
-            </div>
-          ))}
-          <div className="nd-detail-row">
-            <span className="nd-detail-label">Sessions ouvertes, durée par rôle</span>
-            <Link to="/sessions" className="nd-btn nd-btn-outline nd-btn-sm">Ouvrir Sessions & connexion</Link>
-          </div>
-        </div>
-      </div>
-
-      <div className="nd-card" style={{ marginBottom: 16 }}>
+      <div className="nd-card" style={{ marginTop: 16 }}>
         <div className="nd-card-header"><span className="nd-card-title">🖥 Cet ordinateur</span></div>
         <div className="nd-card-body">
           <div className="nd-settings-label">Adresse du serveur utilisée par cet admin</div>
