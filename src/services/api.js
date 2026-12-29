@@ -378,6 +378,10 @@ export const apiModules = {
   tableau:       ()  => get('/api/admin/roles-modules'),
   modifier:      d   => put('/api/admin/roles-modules', d),
   reinitialiser: ()  => del('/api/admin/roles-modules'),
+  /** Comptes qui ont leurs propres modules : { id: [modules] } */
+  personnalises: ()  => get('/api/admin/admins/modules'),
+  /** modules : liste choisie, ou null pour que le compte suive son rôle */
+  modifierCompte: (id, modules) => put(`/api/admin/admins/${id}/modules`, { modules }),
 };
 
 export const apiAdmin = {

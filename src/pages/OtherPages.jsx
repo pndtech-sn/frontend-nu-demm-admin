@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
   apiLivraisons,
-  apiNotifs, apiSupport, apiUsers, apiJournal, deconnecterCompte, fmtDate, fmtDT, Audit, Auth, ROLE_MAP
+  apiNotifs, apiSupport, apiUsers, apiModules, apiJournal, deconnecterCompte, fmtDate, fmtDT, Audit, Auth, ROLE_MAP
 } from '../services/api';
 import {
   StatusBadge, RoleBadge, Avatar, MiniCard, Modal,
@@ -13,6 +13,8 @@ import { useToast } from '../context/AppContext';
 import { telephoneValide } from '../components/DoubleVerifAdmins';
 import StatsLivraisons from '../components/StatsLivraisons';
 import RolesModules from '../components/RolesModules';
+import ChoixModules, { memesModules } from '../components/ChoixModules';
+import { MENU_SECTIONS } from '../components/layout/Sidebar';
 
 /** Photos du colis (commande, retrait, remise), chargées avec le jeton de l'admin */
 function PhotosColis({ id }) {
@@ -279,6 +281,9 @@ export function Notifications() {
 }
 
 // ─── ADMINS ──────────────────────────────────────────────────
+const TOUS_MODULES = MENU_SECTIONS.filter(s => s.label !== 'Mon entreprise').flatMap(s => s.items.map(m => m.id));
+const NOMS_MODULES = Object.fromEntries(MENU_SECTIONS.flatMap(s => s.items.map(m => [m.id, m.label])));
+const libellesModules = l => (l || []).map(m => NOMS_MODULES[m] || m).join(', ');
 export function Admins() {
   const toast = useToast();
   const [all, setAll] = useState([]);
@@ -288,12 +293,47 @@ export function Admins() {
   const gere = a => Auth.role()==='SUPER_ADMIN' || (Auth.role()==='ADMIN' && a.role!=='SUPER_ADMIN');
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState('');
+  // Modules : ceux de chaque rôle (réglés par le super-admin), ceux propres à certains comptes
+  const [rolesMods, setRolesMods] = useState(null);
+  const [perso, setPerso] = useState({});
+  const [serveurAncien, setServeurAncien] = useState(false);
+  const [choix, setChoix] = useState([]);          // modules du compte en création
+  const [edition, setEdition] = useState(null);    // { admin, modules }
+
+  const modulesDuRole = r => r === 'SUPER_ADMIN' ? TOUS_MODULES
+    : (rolesMods?.[r] || (Auth.PERMS[r] || []).filter(m => m !== '*'));
+  // Ce que je peux donner : tout pour le super-admin, sinon mes propres modules
+  const permis = Auth.role() === 'SUPER_ADMIN' ? null
+    : (Auth.modulesServeur() || Auth.PERMS[Auth.role()] || []);
 
   const load = async () => {
     setLoading(true);
     try { setAll(await apiUsers.admins()); }
     catch(e) { toast(e.message,'error'); }
     finally { setLoading(false); }
+    try {
+      const [t, p] = await Promise.all([apiModules.tableau(), apiModules.personnalises()]);
+      setRolesMods(t?.roles || null); setPerso(p || {}); setServeurAncien(false);
+    } catch { setServeurAncien(true); }
+  };
+
+  const ouvrirCreation = () => {
+    setErr(''); setForm({name:'',email:'',password:'',telephone:'',role:'ADMIN'});
+    setChoix(modulesDuRole('ADMIN')); setModal(true);
+  };
+  const changerRole = r => { setForm(f => ({ ...f, role: r })); setChoix(modulesDuRole(r)); };
+
+  const ouvrirModules = a => setEdition({ admin: a, modules: perso[a.id] || modulesDuRole(a.role) });
+  const enregistrerModules = async suivreRole => {
+    const { admin, modules } = edition;
+    if (!suivreRole && !modules.length) { toast('Cochez au moins un module', 'warning'); return; }
+    const envoi = suivreRole || memesModules(modules, modulesDuRole(admin.role)) ? null : modules;
+    try {
+      await apiModules.modifierCompte(admin.id, envoi);
+      toast(envoi ? 'Modules enregistrés' : 'Ce compte suit de nouveau les modules de son rôle', 'success');
+      Audit.log('MODULES_ADMIN', `Modules de ${admin.email} : ${envoi ? envoi.join(', ') : 'selon le rôle'}`);
+      setEdition(null); load();
+    } catch (e) { toast(e.message, 'error'); }
   };
   useAuChargement(load);
 
@@ -315,9 +355,12 @@ export function Admins() {
 
   const submit = async () => {
     if (form.telephone && !telephoneValide(form.telephone)) { setErr('Téléphone invalide : 9 chiffres, mobile sénégalais'); return; }
+    const personnalise = form.role !== 'SUPER_ADMIN' && !memesModules(choix, modulesDuRole(form.role));
+    if (form.role !== 'SUPER_ADMIN' && !choix.length) { setErr('Cochez au moins un module'); return; }
+    if (personnalise && serveurAncien) { setErr("Le serveur n'est pas encore à jour : impossible de choisir les modules de ce compte."); return; }
     setErr(''); setSubmitting(true);
     try {
-      await apiUsers.registerAdmin(form);
+      await apiUsers.registerAdmin(personnalise ? { ...form, modules: choix } : form);
       toast('Admin créé','success'); Audit.log('CREATE_ADMIN',`Admin ${form.email} créé`);
       setModal(false); load();
     } catch(e) { setErr(e.message); }
@@ -335,14 +378,14 @@ export function Admins() {
         </div>
         <div className="nd-page-header-actions">
           <button className="nd-btn nd-btn-outline" onClick={load}>↺</button>
-          <button className="nd-btn nd-btn-primary" onClick={()=>{setErr('');setForm({name:'',email:'',password:'',telephone:'',role:'ADMIN'});setModal(true);}}>+ Nouvel Admin</button>
+          <button className="nd-btn nd-btn-primary" onClick={ouvrirCreation}>+ Nouvel Admin</button>
         </div>
       </div>
       <div className="nd-card"><div className="nd-card-body-p0"><div className="nd-table-wrap">
         <table className="nd-table">
-          <thead><tr><th>#</th><th>Admin</th><th>Email</th><th>Téléphone</th><th>Rôle</th><th>Inscrit le</th><th>Actions</th></tr></thead>
+          <thead><tr><th>#</th><th>Admin</th><th>Email</th><th>Téléphone</th><th>Rôle</th><th>Modules</th><th>Inscrit le</th><th>Actions</th></tr></thead>
           <tbody>
-            {loading?<LoadingRow cols={7}/>:!all.length?<EmptyRow cols={7} msg="Aucun admin"/>:
+            {loading?<LoadingRow cols={8}/>:!all.length?<EmptyRow cols={8} msg="Aucun admin"/>:
               all.map(a=>(
                 <tr key={a.id}>
                   <td className="nd-table-id">#{a.id}</td>
@@ -356,6 +399,15 @@ export function Admins() {
                       onClick={()=>changerTelephone(a)}>✏️</button>}
                   </td>
                   <td><RoleBadge role={a.role}/></td>
+                  <td style={{whiteSpace:'nowrap'}}>
+                    {a.role === 'SUPER_ADMIN' ? <small className="nd-cell-sub">Tous</small>
+                      : perso[a.id] ? <small style={{color:'var(--nd-amber)'}} title={libellesModules(perso[a.id])}>Personnalisés · {perso[a.id].length}</small>
+                      : <small className="nd-cell-sub" title={libellesModules(modulesDuRole(a.role))}>Selon le rôle · {modulesDuRole(a.role).length}</small>}
+                    {!serveurAncien && gere(a) && a.role !== 'SUPER_ADMIN' && (a.id !== Auth.user()?.id) && (
+                      <button className="nd-btn-icon" title="Choisir ses modules" aria-label={`Modules de ${a.name||a.email}`}
+                        onClick={()=>ouvrirModules(a)}>✏️</button>
+                    )}
+                  </td>
                   <td><small className="nd-cell-sub">{fmtDate(a.dateInscription||a.createdAt)}</small></td>
                   <td style={{whiteSpace:'nowrap'}}>
                     {a.email !== Auth.user()?.email && gere(a) && (
@@ -383,10 +435,33 @@ export function Admins() {
         {inp('email',{type:'email',placeholder:'Email *'})}
         {inp('password',{type:'password',placeholder:'Mot de passe *'})}
         {inp('telephone',{inputMode:'numeric',placeholder:'Téléphone (reçoit le code SMS de connexion)'})}
-        <select className="nd-input nd-select" value={form.role} onChange={e=>setForm(f=>({...f,role:e.target.value}))}>
+        <label className="nd-label" style={{marginTop:6, display:'block'}}>Rôle</label>
+        <select className="nd-input nd-select" aria-label="Rôle" value={form.role} onChange={e=>changerRole(e.target.value)}>
           {['ADMIN','ADMIN1','ADMIN2','MODERATEUR','FINANCE','SUPPORT','MARKETING','AUDITEUR','SUPER_ADMIN'].map(r=><option key={r} value={r}>{ROLE_MAP[r]?.label || r}</option>)}
         </select>
+        {form.role === 'SUPER_ADMIN' ? (
+          <div className="nd-cell-sub" style={{marginTop:8}}>Le super admin a toujours tous les modules.</div>
+        ) : (<>
+          <label className="nd-label" style={{marginTop:10, display:'block'}}>
+            Modules de ce compte {memesModules(choix, modulesDuRole(form.role))
+              ? <small className="nd-cell-sub">— ceux du rôle (cochez ou décochez pour les adapter à cette personne)</small>
+              : <small style={{color:'var(--nd-amber)'}}>— adaptés à cette personne</small>}
+          </label>
+          <ChoixModules value={choix} onChange={setChoix} permis={permis} role={modulesDuRole(form.role)} />
+        </>)}
         {err && <div className="nd-alert nd-alert-danger">⚠ {err}</div>}
+      </Modal>
+
+      <Modal open={!!edition} wide title={edition ? `Modules de ${edition.admin.name || edition.admin.email}` : ''} onClose={()=>setEdition(null)}
+        footer={<><button className="nd-btn nd-btn-outline" onClick={()=>setEdition(null)}>Annuler</button>
+          <button className="nd-btn nd-btn-outline" onClick={()=>enregistrerModules(true)}>Suivre les modules du rôle</button>
+          <button className="nd-btn nd-btn-primary" onClick={()=>enregistrerModules(false)}>Enregistrer</button></>}>
+        {edition && <>
+          <div className="nd-cell-sub" style={{marginBottom:6}}>
+            Rôle : <RoleBadge role={edition.admin.role}/> — les cases colorées diffèrent des modules du rôle.
+          </div>
+          <ChoixModules value={edition.modules} onChange={m=>setEdition(e=>({...e, modules:m}))} permis={permis} role={modulesDuRole(edition.admin.role)} />
+        </>}
       </Modal>
     </div>
   );
