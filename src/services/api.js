@@ -5,8 +5,8 @@
 // fraîchement installé ne parlait pas au vrai serveur).
 // Serveur de production (serveur physique depuis le 27/12/2026 ; avant : Render).
 export const DEFAULT_BASE_URL = 'https://api.nu-demm.com';
-// Ancienne adresse gardée dans un navigateur : remplacée par la nouvelle (autre base de données)
-const ANCIEN_SERVEUR = /backend-nu-demm\.onrender\.com/i;
+// Ancienne adresse gardée dans un navigateur (toute adresse Render) : remplacée par la nouvelle (autre base de données)
+const ANCIEN_SERVEUR = /\.onrender\.com/i;
 const adresseEnregistree = () => {
   const u = localStorage.getItem('nd2_base_url');
   if (u && ANCIEN_SERVEUR.test(u)) {
