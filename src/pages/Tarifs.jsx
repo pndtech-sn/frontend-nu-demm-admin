@@ -15,10 +15,10 @@ const ICONES = {
 
 /**
  * Grille conseillée (novembre 2026), d'après les prix pratiqués à Dakar :
- *  - VTC (Yango) : ~600 F le minimum, ~110 F/km + ~30 F/min → ~1 400 F pour 5 km ; taxi jaune 1 500 - 2 000 F en ville.
+ *  - VTC du marché : ~600 F le minimum, ~110 F/km + ~30 F/min → ~1 400 F pour 5 km ; taxi jaune 1 500 - 2 000 F en ville.
  *    Pas de prix à la minute chez Ñu Demm : le prix au km l'inclut (embouteillages).
  *  - Livraison moto à Dakar : 1 000 - 1 500 F dans le centre, 2 000 - 3 000 F vers la banlieue.
- *  - Tricycle (3 roues) : 5 000 - 15 000 F la course de marchandises dans Dakar ; utilitaire Yango Cargo : ~3 500 F + ~240 F/km.
+ *  - Tricycle (3 roues) : 5 000 - 15 000 F la course de marchandises dans Dakar ; utilitaire du marché : ~3 500 F + ~240 F/km.
  * Seulement pré-remplie : rien n'est enregistré sans « Enregistrer ».
  */
 const GRILLE_CONSEILLEE = {

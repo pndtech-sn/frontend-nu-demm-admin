@@ -4,7 +4,7 @@ import { apiControle, Auth } from '../services/api';
 import { useToast } from '../context/AppContext';
 
 /**
- * Politique d'annulation et pénalités (inspirée d'Uber / Yango en ville et de BlaBlaCar en covoiturage).
+ * Politique d'annulation et pénalités (ville, covoiturage et interurbain).
  * Les valeurs sont appliquées par le serveur (PolitiqueAnnulation) et affichées aux clients avant d'annuler.
  */
 const CHAMPS = [

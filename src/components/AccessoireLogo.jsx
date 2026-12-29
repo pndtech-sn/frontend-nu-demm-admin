@@ -1,7 +1,7 @@
 import { useId } from 'react';
 
 /**
- * Accessoire posé sur le logo des apps pendant une fête (comme le bonnet du fantôme de Snapchat).
+ * Accessoire posé sur le logo des apps pendant une fête (bonnet, chapeau, croissant…).
  * Mêmes formes et mêmes coordonnées (boîte 100 × 100) que dans les apps : lib/widgets/deco/logo_fete.dart.
  */
 

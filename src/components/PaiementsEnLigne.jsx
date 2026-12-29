@@ -5,7 +5,7 @@ import { useToast } from '../context/AppContext';
 
 /**
  * Paiements Wave / Orange Money faits dans les apps : interrupteurs, liste, versements aux chauffeurs.
- * L'argent est encaissé par le fournisseur de paiement (Bictorys) sur le compte Ñu Demm, puis crédité sur le solde du chauffeur (modèle Yango) ;
+ * L'argent est encaissé par le fournisseur de paiement (Bictorys) sur le compte Ñu Demm, puis crédité sur le solde du chauffeur ;
  * les remboursements complets partent par le fournisseur (bouton « Rembourser par … »), les partiels à la main (référence obligatoire).
  */
 const STATUTS = {

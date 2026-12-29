@@ -767,7 +767,7 @@ export function Rapports() {
 
   return (
     <div className="fade-in">
-      {/* Header — exactement comme rapport.png */}
+      {/* En-tête */}
       <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',marginBottom:20,flexWrap:'wrap',gap:12}}>
         <div style={{display:'flex',alignItems:'center',gap:12}}>
           <div style={{width:42,height:42,borderRadius:10,background:'rgba(34,197,94,.12)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:22}}>📊</div>
@@ -785,7 +785,7 @@ export function Rapports() {
         </div>
       </div>
 
-      {/* Onglets — style de rapport.png (ligne verte soulignée) */}
+      {/* Onglets (ligne verte soulignée) */}
       <div style={{display:'flex',borderBottom:'1px solid var(--nd-border)',marginBottom:22,gap:0}}>
         {TABS.map(t => (
           <button key={t.id} onClick={()=>setActiveTab(t.id)} style={{
@@ -813,7 +813,7 @@ export function Rapports() {
       {/* ── COTISATIONS ── */}
       {activeTab === 'cotisations' && (
         <>
-          {/* Titre + boutons Imprimer/Exporter — rapport.png */}
+          {/* Titre + boutons Imprimer/Exporter */}
           <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:18,flexWrap:'wrap',gap:10}}>
             <h3 style={{fontFamily:'var(--nd-font-display)',fontWeight:700,fontSize:15}}>
               Rapport mensuel des cotisations - {annee}
@@ -824,7 +824,7 @@ export function Rapports() {
             </div>
           </div>
 
-          {/* 4 stat cards — rapport.png */}
+          {/* 4 cartes de statistiques */}
           <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:16,marginBottom:24}}>
             {[
               { icon:'$', val:'1 720 000 F CFA', label:'Total des cotisations', color:'var(--nd-teal)' },
@@ -844,7 +844,7 @@ export function Rapports() {
           </div>
 
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:20}}>
-            {/* Evolution mensuelle — rapport.png */}
+            {/* Évolution mensuelle */}
             <div className="nd-card">
               <div className="nd-card-header"><span className="nd-card-title">Evolution mensuelle</span></div>
               <div className="nd-card-body">
@@ -871,7 +871,7 @@ export function Rapports() {
               </div>
             </div>
 
-            {/* Répartition par catégorie — rapport.png */}
+            {/* Répartition par catégorie */}
             <div className="nd-card">
               <div className="nd-card-header"><span className="nd-card-title">Repartition par categorie</span></div>
               <div className="nd-card-body">
@@ -1025,7 +1025,7 @@ export function Aide() {
 
   return (
     <div className="fade-in">
-      {/* Header — comme aide.png */}
+      {/* En-tête */}
       <div style={{display:'flex',alignItems:'center',gap:12,marginBottom:22}}>
         <div style={{width:42,height:42,borderRadius:10,background:'rgba(42,157,143,.15)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:22}}>❓</div>
         <div>
@@ -1034,7 +1034,7 @@ export function Aide() {
         </div>
       </div>
 
-      {/* Tabs — style aide.png */}
+      {/* Onglets */}
       <div style={{display:'flex',borderBottom:'1px solid var(--nd-border)',marginBottom:22}}>
         {[
           {id:'recherche',label:'🔍 Recherche'},
@@ -1054,7 +1054,7 @@ export function Aide() {
       {/* ── RECHERCHE ── */}
       {activeTab === 'recherche' && (
         <>
-          {/* Bannière verte — aide.png */}
+          {/* Bannière verte */}
           <div style={{
             background:'var(--nd-teal)',borderRadius:12,
             padding:'30px 32px',marginBottom:22,
@@ -1080,7 +1080,7 @@ export function Aide() {
           </div>
 
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:20}}>
-            {/* Recherches populaires — aide.png */}
+            {/* Recherches populaires */}
             <div className="nd-card">
               <div className="nd-card-header"><span className="nd-card-title" style={{color:'var(--nd-teal)'}}>⏱ Recherches populaires</span></div>
               <div className="nd-card-body">

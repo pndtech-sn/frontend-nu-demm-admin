@@ -213,7 +213,7 @@ export default function ReglagesFetes({ form, set, modifiable = true }) {
           <div className="nd-form-group" style={{ marginTop: 12 }}>
             <label className="fe-interrupteur">
               <input type="checkbox" checked={logo} disabled={!modifiable} onChange={e => set('FETE_LOGO', String(e.target.checked))} />
-              <span>Décorer le logo des apps pendant les fêtes (comme Snapchat)</span>
+              <span>Décorer le logo des apps pendant les fêtes</span>
             </label>
             <small className="nd-cell-sub">
               Un accessoire se pose sur le « Ñ » du logo : écran de lancement, connexion, inscription, notifications. Bonnet à Noël,

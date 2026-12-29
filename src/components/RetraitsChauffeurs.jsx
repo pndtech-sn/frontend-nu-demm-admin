@@ -8,7 +8,7 @@ const joli = t => (t || '').replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4
 const MOYENS = { WAVE: 'Wave', ORANGE_MONEY: 'Orange Money' };
 
 /**
- * Retraits demandés par les chauffeurs depuis leur solde Ñu Demm (comme Yango) : l'argent des courses payées en
+ * Retraits demandés par les chauffeurs depuis leur solde Ñu Demm : l'argent des courses payées en
  * ligne y est crédité, le chauffeur le retire quand il veut. L'équipe l'envoie sur Wave / Orange Money, puis saisit
  * la référence de l'envoi. Refuser rend le montant au chauffeur.
  */

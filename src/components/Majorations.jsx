@@ -10,7 +10,7 @@ const CLES = ['MAJORATION_POINTE_ACTIF', 'MAJORATION_POINTE_POURCENT', 'MAJORATI
   'MAJORATION_PLUIE_POURCENT', 'MAJORATION_DEMANDE_ACTIF', 'MAJORATION_DEMANDE_MAX', 'MAJORATION_PLAFOND'];
 
 /**
- * Majorations des courses et livraisons (comme Yango) : heures de pointe, pluie par région, forte demande.
+ * Majorations des courses et livraisons : heures de pointe, pluie par région, forte demande.
  * Tout est coupé par défaut ; le total est plafonné et le client voit toujours la raison avant de commander.
  * Le covoiturage n'est pas concerné (prix libres des chauffeurs).
  */
