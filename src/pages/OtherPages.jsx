@@ -337,6 +337,42 @@ export function Admins() {
   };
   useAuChargement(load);
 
+  // Suspendre / supprimer : le super admin (sauf un autre super admin), l'admin pour les rôles en dessous du sien
+  const moi = Auth.user()?.id;
+  const peutSuspendre = a => a.id !== moi && a.role !== 'SUPER_ADMIN'
+    && (Auth.role() === 'SUPER_ADMIN' || (Auth.role() === 'ADMIN' && a.role !== 'ADMIN'));
+  const suspendu = a => a.actif === false;
+
+  const [modif, setModif] = useState(null);   // { id, name, email, telephone, role, password }
+  const [errModif, setErrModif] = useState('');
+  const ouvrirModif = a => { setErrModif(''); setModif({ id: a.id, name: a.name || '', email: a.email || '', telephone: a.telephone || '', role: a.role, password: '', roleAvant: a.role }); };
+  const enregistrerModif = async () => {
+    const t = (modif.telephone || '').replace(/\D/g, '').replace(/^221(?=\d{9}$)/, '');
+    if (!modif.name.trim() || !modif.email.trim()) { setErrModif('Nom et email obligatoires'); return; }
+    if (t && !telephoneValide(t)) { setErrModif('Téléphone invalide : 9 chiffres, mobile sénégalais'); return; }
+    if (modif.password && modif.password.length < 6) { setErrModif('Mot de passe : 6 caractères au moins'); return; }
+    const corps = { name: modif.name.trim(), email: modif.email.trim(), telephone: t };
+    if (modif.role !== modif.roleAvant) corps.role = modif.role;
+    if (modif.password) corps.password = modif.password;
+    try {
+      await apiUsers.update(modif.id, corps);
+      toast('Compte modifié', 'success');
+      Audit.log('UPDATE_ADMIN', `Admin ${corps.email} modifié${corps.role ? ` (rôle ${corps.role})` : ''}${corps.password ? ' · nouveau mot de passe' : ''}`);
+      setModif(null); load();
+    } catch (e) { setErrModif(e.message); }
+  };
+
+  const basculerSuspension = async a => {
+    const actif = suspendu(a);
+    if (!actif && !window.confirm(`Suspendre ${a.name || a.email} ? Il ne pourra plus se connecter et ses sessions ouvertes seront fermées.`)) return;
+    try {
+      await apiUsers.setActif(a.id, actif);
+      toast(actif ? 'Compte réactivé' : 'Compte suspendu', 'success');
+      Audit.log(actif ? 'REACTIVER_ADMIN' : 'SUSPENDRE_ADMIN', `Admin ${a.email} ${actif ? 'réactivé' : 'suspendu'}`);
+      load();
+    } catch (e) { toast(e.message, 'error'); }
+  };
+
   const del = async id => {
     if (!window.confirm('Supprimer cet admin ?')) return;
     try { await apiUsers.del(id); toast('Supprimé','success'); load(); }
@@ -383,11 +419,11 @@ export function Admins() {
       </div>
       <div className="nd-card"><div className="nd-card-body-p0"><div className="nd-table-wrap">
         <table className="nd-table">
-          <thead><tr><th>#</th><th>Admin</th><th>Email</th><th>Téléphone</th><th>Rôle</th><th>Modules</th><th>Inscrit le</th><th>Actions</th></tr></thead>
+          <thead><tr><th>#</th><th>Admin</th><th>Email</th><th>Téléphone</th><th>Rôle</th><th>Modules</th><th>Statut</th><th>Inscrit le</th><th>Actions</th></tr></thead>
           <tbody>
-            {loading?<LoadingRow cols={8}/>:!all.length?<EmptyRow cols={8} msg="Aucun admin"/>:
+            {loading?<LoadingRow cols={9}/>:!all.length?<EmptyRow cols={9} msg="Aucun admin"/>:
               all.map(a=>(
-                <tr key={a.id}>
+                <tr key={a.id} style={suspendu(a) ? { opacity: .6 } : undefined}>
                   <td className="nd-table-id">#{a.id}</td>
                   <td><div className="nd-cell-user"><Avatar name={a.name||a.email||'A'} size={32}/><div className="nd-cell-name">{a.name||a.email||'—'}</div></div></td>
                   <td><small>{a.email||'—'}</small></td>
@@ -408,14 +444,26 @@ export function Admins() {
                         onClick={()=>ouvrirModules(a)}>✏️</button>
                     )}
                   </td>
+                  <td>{suspendu(a)
+                    ? <span className="nd-badge badge-danger">⏸ Suspendu</span>
+                    : <span className="nd-badge badge-success">● Actif</span>}</td>
                   <td><small className="nd-cell-sub">{fmtDate(a.dateInscription||a.createdAt)}</small></td>
                   <td style={{whiteSpace:'nowrap'}}>
+                    {gere(a) && (
+                      <button className="nd-btn-icon" title="Modifier le compte" aria-label={`Modifier ${a.name||a.email}`}
+                        onClick={()=>ouvrirModif(a)}>📝</button>
+                    )}
+                    {peutSuspendre(a) && (
+                      <button className="nd-btn-icon" title={suspendu(a) ? 'Réactiver' : 'Suspendre'}
+                        aria-label={`${suspendu(a) ? 'Réactiver' : 'Suspendre'} ${a.name||a.email}`}
+                        onClick={()=>basculerSuspension(a)}>{suspendu(a) ? '▶️' : '⏸'}</button>
+                    )}
                     {a.email !== Auth.user()?.email && gere(a) && (
                       <button className="nd-btn-icon" title="Déconnecter (ferme ses sessions)" aria-label={`Déconnecter ${a.name||a.email}`}
                         onClick={()=>deconnecterCompte(a.name||a.email, toast, a.id)}>🚪</button>
                     )}
-                    {a.id !== Auth.user()?.id && (
-                      <button className="nd-btn-icon danger" onClick={()=>del(a.id)}>🗑</button>
+                    {peutSuspendre(a) && (
+                      <button className="nd-btn-icon danger" title="Supprimer" aria-label={`Supprimer ${a.name||a.email}`} onClick={()=>del(a.id)}>🗑</button>
                     )}
                   </td>
                 </tr>
@@ -450,6 +498,34 @@ export function Admins() {
           <ChoixModules value={choix} onChange={setChoix} permis={permis} role={modulesDuRole(form.role)} />
         </>)}
         {err && <div className="nd-alert nd-alert-danger">⚠ {err}</div>}
+      </Modal>
+
+      <Modal open={!!modif} title={modif ? `Modifier ${modif.name || modif.email}` : ''} onClose={()=>setModif(null)}
+        footer={<><button className="nd-btn nd-btn-outline" onClick={()=>setModif(null)}>Annuler</button>
+          <button className="nd-btn nd-btn-primary" onClick={enregistrerModif}>Enregistrer</button></>}>
+        {modif && <>
+          <label className="nd-label">Nom complet</label>
+          <input className="nd-input" aria-label="Nom" value={modif.name} onChange={e=>setModif(m=>({...m,name:e.target.value}))}/>
+          <label className="nd-label">Email</label>
+          <input className="nd-input" aria-label="Email" type="email" value={modif.email} onChange={e=>setModif(m=>({...m,email:e.target.value}))}/>
+          <label className="nd-label">Téléphone (reçoit le code SMS de connexion)</label>
+          <input className="nd-input" aria-label="Téléphone" inputMode="numeric" value={modif.telephone} onChange={e=>setModif(m=>({...m,telephone:e.target.value}))}/>
+          <label className="nd-label">Rôle</label>
+          <select className="nd-input nd-select" aria-label="Rôle du compte" value={modif.role} disabled={modif.id === moi}
+            onChange={e=>setModif(m=>({...m,role:e.target.value}))}>
+            {['ADMIN','ADMIN1','ADMIN2','MODERATEUR','FINANCE','SUPPORT','MARKETING','AUDITEUR','SUPER_ADMIN']
+              .filter(r => r !== 'SUPER_ADMIN' || Auth.role() === 'SUPER_ADMIN' || modif.role === 'SUPER_ADMIN')
+              .map(r=><option key={r} value={r}>{ROLE_MAP[r]?.label || r}</option>)}
+          </select>
+          {modif.role !== modif.roleAvant && (
+            <small className="nd-cell-sub" style={{display:'block', marginTop:4}}>
+              {perso[modif.id] ? 'Ce compte a ses propres modules : ils restent les mêmes.' : 'Ses modules deviennent ceux du nouveau rôle.'}
+            </small>
+          )}
+          <label className="nd-label">Nouveau mot de passe <small className="nd-cell-sub">(laisser vide pour le garder)</small></label>
+          <input className="nd-input" aria-label="Nouveau mot de passe" type="password" autoComplete="new-password" value={modif.password} onChange={e=>setModif(m=>({...m,password:e.target.value}))}/>
+          {errModif && <div className="nd-alert nd-alert-danger">⚠ {errModif}</div>}
+        </>}
       </Modal>
 
       <Modal open={!!edition} wide title={edition ? `Modules de ${edition.admin.name || edition.admin.email}` : ''} onClose={()=>setEdition(null)}
