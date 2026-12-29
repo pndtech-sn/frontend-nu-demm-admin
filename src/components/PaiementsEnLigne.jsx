@@ -6,7 +6,7 @@ import { useToast } from '../context/AppContext';
 /**
  * Paiements Wave / Orange Money faits dans les apps : interrupteurs, liste, versements aux chauffeurs.
  * L'argent est encaissé par le fournisseur de paiement (Bictorys) sur le compte Ñu Demm, puis crédité sur le solde du chauffeur (modèle Yango) ;
- * et les remboursements se font à la main (référence obligatoire).
+ * les remboursements complets partent par le fournisseur (bouton « Rembourser par … »), les partiels à la main (référence obligatoire).
  */
 const STATUTS = {
   PAYE: ['Payé', 'badge-success'], EN_ATTENTE: ['En attente', 'badge-warning'], CREE: ['En attente', 'badge-warning'],
@@ -180,8 +180,9 @@ export default function PaiementsEnLigne() {
                         Rembourser par {fournisseur}
                       </button>{' '}</>
                     )}
-                    {argent && p.remboursementStatut === 'A_FAIRE' && (
-                      <button className="nd-btn nd-btn-outline nd-btn-sm" disabled={busy === p.reference} onClick={() => rembourser(p)}>
+                    {argent && ['A_FAIRE', 'EN_COURS'].includes(p.remboursementStatut) && (
+                      <button className="nd-btn nd-btn-outline nd-btn-sm" disabled={busy === p.reference} onClick={() => rembourser(p)}
+                        title={p.remboursementStatut === 'EN_COURS' ? 'À utiliser seulement si le remboursement est fait mais pas encore confirmé par le fournisseur' : undefined}>
                         <CheckCircle2 size={13} /> Remboursé
                       </button>)}
                     {argent && ['A_FAIRE', 'ECHEC'].includes(p.versementStatut) && (

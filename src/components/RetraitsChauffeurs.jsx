@@ -56,6 +56,7 @@ export default function RetraitsChauffeurs() {
     <div className="nd-card" style={{ marginBottom: 16 }}>
       <div className="nd-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
         <h3><Send size={16} /> Retraits à envoyer ({enAttente.length})</h3>
+        {d.envoiAutomatique && <span className="badge badge-info">Envoi automatique par {d.fournisseurEnvoi}</span>}
         <button className="nd-btn nd-btn-ghost nd-btn-sm" onClick={charger}><RefreshCw size={14} /></button>
       </div>
       {enAttente.length === 0 ? (
@@ -69,7 +70,8 @@ export default function RetraitsChauffeurs() {
                 <td><b>{r.nom || `#${r.chauffeurId}`}</b><div className="nd-cell-sub"><Phone size={11} /> {joli(r.telephoneCompte)}</div></td>
                 <td><b>{fcfa(r.montant)}</b><div className="nd-cell-sub">solde après : {fcfa(r.soldeActuel)}</div></td>
                 <td>{MOYENS[r.moyen]}<div className="nd-cell-sub" style={{ fontFamily: 'monospace' }}>{joli(r.telephone)}</div></td>
-                <td className="nd-cell-sub">{fmtDT(r.creeLe)}{r.statut === 'EN_COURS' && <div><span className="badge badge-info">Envoi automatique en cours</span></div>}</td>
+                <td className="nd-cell-sub">{fmtDT(r.creeLe)}{r.statut === 'EN_COURS' && <div><span className="badge badge-info">Envoi automatique en cours{d.fournisseurEnvoi ? ` (${d.fournisseurEnvoi})` : ''}</span></div>}
+                  {r.statut === 'EN_ATTENTE' && r.motifRefus && <div style={{ color: 'var(--nd-danger, #c0392b)' }}>{r.motifRefus}</div>}</td>
                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                   {habilite && <>
                     <button className="nd-btn nd-btn-primary nd-btn-sm" disabled={busy === r.id} onClick={() => payer(r)}><Send size={14} /> Envoyé</button>{' '}

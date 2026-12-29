@@ -475,7 +475,7 @@ export default function Finances() {
             {[
               ['ECO_COMMISSION_COVOITURAGE', 'Commission sur le covoiturage', 'Réservations Taxi-Bokko et Allô Sénégal des particuliers (pas les compagnies)'],
               ['ECO_COMMISSION_COLIS', 'Commission sur les colis', "Envois de colis d'Allô Sénégal remis au destinataire"],
-              ['ECO_RETRAIT_AUTO', 'Retraits envoyés automatiquement', "Le fournisseur envoie l'argent sur Wave / Orange Money dès la demande du chauffeur. Pas encore branché avec Bictorys : laissez coupé, l'équipe envoie les retraits."],
+              ['ECO_RETRAIT_AUTO', 'Retraits envoyés automatiquement', "Le fournisseur de paiement envoie l'argent sur le Wave / Orange Money du chauffeur dès sa demande (Bictorys : code secret marchand et transferts activés par Bictorys). En environnement de test, seulement pour les testeurs. Coupé : l'équipe envoie les retraits à la main."],
             ].map(([k, l, aide]) => (
               <div key={k} className="cp-ligne">
                 <div><b>{l}</b><small className="nd-cell-sub">{aide}</small></div>
