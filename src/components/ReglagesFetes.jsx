@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
+import LogoDecore, { ACCESSOIRES } from './AccessoireLogo';
 
 /**
  * Fêtes et événements (section de « Contrôle des apps ») : le seul endroit où se règle l'habillage de fête des deux apps.
  *  - un calendrier (dates de début et de fin, thème animé, message) : le serveur choisit tout seul la fête du jour,
  *    rien à remettre à « Aucun » après ;
  *  - un thème forcé tout de suite (match des Lions, événement imprévu), prioritaire sur le calendrier.
+ * « Revenir aux effets visuels » arrête la fête affichée (thème forcé arrêté, fête du calendrier marquée « annulée »,
+ * réactivable) : les apps retrouvent le ciel réglé dans « Effets visuels ».
  * Les apps relisent ces réglages toutes les 30 secondes. Enregistré avec le bouton de « Contrôle des apps ».
  */
 
@@ -42,11 +45,33 @@ const plusUnAn = d => { const [a, m, j] = d.split('-'); return `${Number(a) + 1}
 
 /** Même choix que le serveur : la fête en cours la plus récemment commencée (à égalité, la plus courte) */
 const feteDuJour = (liste, jour) => liste
-  .filter(f => f.debut && f.fin && f.debut <= jour && jour <= f.fin)
+  .filter(f => !f.annulee && f.debut && f.fin && f.debut <= jour && jour <= f.fin)
   .sort((a, b) => (a.debut === b.debut ? a.fin.localeCompare(b.fin) : b.debut.localeCompare(a.debut)))[0];
 
 function lireCalendrier(json) {
   try { const l = JSON.parse(json || '[]'); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+
+/** Fête que voient les apps en ce moment (avec les modifications pas encore enregistrées), ou null */
+export function feteVisible(form) {
+  const force = form.THEME_FETE || 'AUCUN';
+  if (force !== 'AUCUN') return { theme: force, message: form.FETE_MESSAGE || '', nom: THEME[force]?.[1] || force, force: true };
+  if (form.FETES_AUTO === 'false') return null;
+  const f = feteDuJour(lireCalendrier(form.FETES_CALENDRIER), aujourdhui());
+  return f ? { theme: f.theme, message: f.message, nom: f.nom, fin: f.fin, force: false } : null;
+}
+
+/**
+ * Arrête la fête affichée et rend aux apps leur ciel habituel (« Effets visuels ») : thème forcé arrêté et fête
+ * du calendrier en cours marquée « annulée » (elle reste dans le calendrier et peut être réactivée).
+ */
+export function revenirAuxEffets(form, set) {
+  set('THEME_FETE', 'AUCUN');
+  set('FETE_MESSAGE', '');
+  const jour = aujourdhui();
+  const liste = lireCalendrier(form.FETES_CALENDRIER);
+  const enCours = f => !f.annulee && f.debut <= jour && jour <= f.fin;
+  if (liste.some(enCours)) set('FETES_CALENDRIER', JSON.stringify(liste.map(f => (enCours(f) ? { ...f, annulee: true } : f))));
 }
 
 /** Aperçu de la bannière telle qu'elle apparaît dans les apps */
@@ -78,7 +103,7 @@ function TuileTheme({ id, actif, onClick }) {
   const t = THEME[id];
   return (
     <button type="button" className={`fe-tuile${actif ? ' actif' : ''}`} onClick={onClick}
-      style={{ background: `linear-gradient(135deg, ${t[3]}, ${t[4]})` }} title={`Décor animé : ${t[5]}`}>
+      style={{ background: `linear-gradient(135deg, ${t[3]}, ${t[4]})` }} title={`Décor animé : ${t[5]} · logo : ${ACCESSOIRES[id] || 'sans accessoire'}`}>
       <span className="fe-tuile-emoji">{t[2]}</span>
       <b>{t[1]}</b>
     </button>
@@ -116,7 +141,9 @@ export default function ReglagesFetes({ form, set, modifiable = true }) {
 
   const jour = aujourdhui();
   const enCours = feteDuJour(liste, jour);
-  const prochaine = [...liste].filter(f => f.debut > jour).sort((a, b) => a.debut.localeCompare(b.debut))[0];
+  const prochaine = [...liste].filter(f => !f.annulee && f.debut > jour).sort((a, b) => a.debut.localeCompare(b.debut))[0];
+  const annuleeDuJour = liste.find(f => f.annulee && f.debut <= jour && jour <= f.fin);
+  const logo = form.FETE_LOGO !== 'false';
 
   // Ce que voient les apps (avec les modifications pas encore enregistrées)
   const visible = force !== 'AUCUN'
@@ -149,12 +176,26 @@ export default function ReglagesFetes({ form, set, modifiable = true }) {
               <div className="fe-telephone">
                 <ApercuBarre theme={visible.theme} decor={decor} />
                 {visible.message && <Apercu theme={visible.theme} message={visible.message} />}
+                {logo && <div className="fe-logo-apercu"><LogoDecore fete={visible.theme} taille={110} /><small className="nd-cell-sub">Logo des apps : {ACCESSOIRES[visible.theme]}</small></div>}
               </div>
               <small className="nd-cell-sub">{visible.source}</small>
+              {modifiable && (
+                <div style={{ marginTop: 10 }}>
+                  <button type="button" className="nd-btn nd-btn-primary" onClick={() => revenirAuxEffets(form, set)}>↩ Revenir aux effets visuels</button>
+                  <small className="nd-cell-sub" style={{ display: 'block', marginTop: 4 }}>
+                    Arrête cette fête tout de suite{force === 'AUCUN' ? ' (elle reste dans le calendrier, marquée « annulée », et peut être réactivée)' : ''} :
+                    les apps reprennent le ciel réglé dans « Effets visuels » et le logo normal. Puis « 💾 Enregistrer ».
+                  </small>
+                </div>
+              )}
             </>
           ) : (
             <p className="nd-cell-sub" style={{ margin: 0 }}>
-              Ciel normal dans les apps.{prochaine && auto && <> Prochaine fête : <b>{THEME[prochaine.theme]?.[2]} {prochaine.nom}</b>, le {joli(prochaine.debut)}.</>}
+              Ciel normal dans les apps (« Effets visuels »).
+              {annuleeDuJour && <> La fête <b>{THEME[annuleeDuJour.theme]?.[2]} {annuleeDuJour.nom}</b> est annulée.{' '}
+                {modifiable && <button type="button" className="nd-btn nd-btn-outline nd-btn-sm"
+                  onClick={() => setListe(l => l.map(f => (f.annulee && f.debut <= jour && jour <= f.fin ? { ...f, annulee: false } : f)))}>Réactiver</button>}</>}
+              {prochaine && auto && <> Prochaine fête : <b>{THEME[prochaine.theme]?.[2]} {prochaine.nom}</b>, le {joli(prochaine.debut)}.</>}
             </p>
           )}
           <div className="nd-form-group" style={{ marginTop: 16 }}>
@@ -168,6 +209,16 @@ export default function ReglagesFetes({ form, set, modifiable = true }) {
               ))}
             </div>
             <small className="nd-cell-sub">La bannière du message reste toujours une bande simple, sans animation (versions 1.1.2 et plus des apps).</small>
+          </div>
+          <div className="nd-form-group" style={{ marginTop: 12 }}>
+            <label className="fe-interrupteur">
+              <input type="checkbox" checked={logo} disabled={!modifiable} onChange={e => set('FETE_LOGO', String(e.target.checked))} />
+              <span>Décorer le logo des apps pendant les fêtes (comme Snapchat)</span>
+            </label>
+            <small className="nd-cell-sub">
+              Un accessoire se pose sur le « Ñ » du logo : écran de lancement, connexion, inscription, notifications. Bonnet à Noël,
+              chapeau au Nouvel An, croissant à la Tabaski et à la Korité, drapeau le 4 avril… (versions des apps qui suivent la 1.1.2).
+            </small>
           </div>
           <small className="nd-cell-sub" style={{ display: 'block', marginTop: 8 }}>Aperçu avec vos modifications ; elles partent dans les apps avec « 💾 Enregistrer » en haut de la page.</small>
         </div>
@@ -217,16 +268,20 @@ export default function ReglagesFetes({ form, set, modifiable = true }) {
               const t = THEME[f.theme] || THEMES[0];
               const st = statut(f);
               return (
-                <div key={i} className={`fe-ligne ${st}`} style={{ borderLeftColor: t[4] }}>
+                <div key={i} className={`fe-ligne ${st}${f.annulee ? ' annulee' : ''}`} style={{ borderLeftColor: t[4] }}>
                   <div className="fe-ligne-tete">
                     <span className="fe-pastille" style={{ background: `linear-gradient(135deg, ${t[3]}, ${t[4]})` }}>{t[2]}</span>
                     <input className="nd-input fe-nom" placeholder="Nom de la fête" maxLength={40} disabled={!modifiable}
                       value={f.nom} onChange={e => changer(i, 'nom', e.target.value)} />
-                    {st === 'encours' && <span className="nd-badge badge-success">En cours</span>}
+                    {f.annulee && st !== 'passee' && <span className="nd-badge badge-secondary">Annulée</span>}
+                    {st === 'encours' && !f.annulee && <span className="nd-badge badge-success">En cours</span>}
                     {st === 'avenir' && <span className="nd-badge badge-info">À venir</span>}
                     {st === 'passee' && <span className="nd-badge badge-secondary">Passée</span>}
                     {erreurs[i] && <span className="nd-badge badge-danger">{erreurs[i]}</span>}
                     <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                      {modifiable && st !== 'passee' && <button type="button" className="nd-btn nd-btn-ghost nd-btn-sm"
+                        title={f.annulee ? 'Remettre cette fête dans les apps' : 'Ne pas afficher cette fête (les apps gardent leur ciel habituel)'}
+                        onClick={() => changer(i, 'annulee', !f.annulee)}>{f.annulee ? 'Réactiver' : 'Annuler'}</button>}
                       {modifiable && <button type="button" className="nd-btn nd-btn-ghost nd-btn-sm" title="Ajouter la même fête l'année suivante"
                         onClick={() => ajouter({ ...f, nom: f.nom.replace(/\d{4}/, y => String(Number(y) + 1)), debut: plusUnAn(f.debut), fin: plusUnAn(f.fin), message: (f.message || '').replace(/\d{4}/, y => String(Number(y) + 1)) })}>+1 an</button>}
                       {modifiable && <button type="button" className="nd-btn nd-btn-ghost nd-btn-sm" title="Supprimer"
@@ -288,7 +343,8 @@ const CSS = `
 .fe-interrupteur{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
 .fe-liste{display:grid;gap:12px}
 .fe-ligne{border:1px solid var(--nd-border);border-left:5px solid;border-radius:12px;padding:12px;background:var(--nd-surface)}
-.fe-ligne.passee{opacity:.6}
+.fe-ligne.passee,.fe-ligne.annulee{opacity:.6}
+.fe-logo-apercu{display:flex;align-items:center;gap:12px;margin-top:12px;padding:10px;border-radius:14px;background:#fff}
 .fe-ligne.encours{box-shadow:0 0 0 2px rgba(34,197,94,.35)}
 .fe-ligne-tete{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .fe-pastille{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:18px;flex:none}

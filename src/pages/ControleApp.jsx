@@ -3,7 +3,7 @@ import { apiControle, Audit, Auth } from '../services/api';
 import FermerSessions from '../components/FermerSessions';
 import CompteurSms from '../components/CompteurSms';
 import DoubleVerifAdmins from '../components/DoubleVerifAdmins';
-import ReglagesFetes, { erreurFetes } from '../components/ReglagesFetes';
+import ReglagesFetes, { erreurFetes, feteVisible, revenirAuxEffets } from '../components/ReglagesFetes';
 import { Spinner } from '../components/ui';
 import { useToast } from '../context/AppContext';
 
@@ -324,6 +324,14 @@ export default function ControleApp({ mode = 'apps' }) {
             Ciel animé sur les barres du haut, les menus et le centre de notifications des deux apps (les fêtes se règlent juste en dessous).
             Les apps relisent ces réglages toutes les 30 secondes : pas besoin de les fermer.
           </small>
+          {feteVisible(form) && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 12px', borderRadius: 10,
+              background: 'rgba(124,58,237,.08)', border: '1px solid rgba(124,58,237,.25)', marginBottom: 12 }}>
+              <span>🎉 <b>{feteVisible(form).nom}</b> s'affiche en ce moment : son décor remplace le soleil, la lune et la pluie.</span>
+              {['SUPER_ADMIN', 'ADMIN'].includes(Auth.role()) && (
+                <button type="button" className="nd-btn nd-btn-primary nd-btn-sm" onClick={() => revenirAuxEffets(form, set)}>↩ Revenir aux effets visuels</button>)}
+            </div>
+          )}
           <div className="nd-form-group" style={{ marginBottom: 14 }}>
             <label>Effets du ciel</label>
             <select className="nd-input" style={{ maxWidth: 420 }} value={form.CIEL_MODE || 'AUTO'}
