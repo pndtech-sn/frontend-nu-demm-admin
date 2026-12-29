@@ -213,6 +213,11 @@ export const apiCommandes = {
 };
 
 // ─── Pubs, annonces et textes des apps ───────────────────────
+// Coordonnées du support réglées dans Contenus (SUPPORT_TELEPHONE, SUPPORT_WHATSAPP, SUPPORT_EMAIL, SUPPORT_HORAIRES)
+export const apiSupport = {
+  contact: () => get('/api/public/contact'),
+};
+
 export const apiContenus = {
   bannieres:          ()      => get('/api/admin/bannieres'),
   creerBanniere:      d       => post('/api/admin/bannieres', d),

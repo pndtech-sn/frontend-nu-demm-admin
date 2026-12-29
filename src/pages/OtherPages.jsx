@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
   apiLivraisons,
-  apiNotifs, apiUsers, apiJournal, deconnecterCompte, fmtDate, fmtDT, Audit, Auth, ROLE_MAP
+  apiNotifs, apiSupport, apiUsers, apiJournal, deconnecterCompte, fmtDate, fmtDT, Audit, Auth, ROLE_MAP
 } from '../services/api';
 import {
   StatusBadge, RoleBadge, Avatar, MiniCard, Modal,
@@ -841,6 +841,9 @@ function FaqAccordion({ q, a }) {
 export function Aide() {
   const [activeTab, setActiveTab] = useState('recherche');
   const [searchQuery, setSearchQuery] = useState('');
+  // Coordonnées réelles du support : celles de Contenus → Support (les mêmes que dans les apps et sur le site)
+  const [contact, setContact] = useState(null);
+  useEffect(() => { apiSupport.contact().then(setContact).catch(() => setContact({})); }, []);
 
   return (
     <div className="fade-in">
@@ -951,10 +954,13 @@ export function Aide() {
             <div className="nd-card-body">
               <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:14}}>
                 {[
-                  {icon:'📧',titre:'Email Support',val:'contact@nudemm.sn',sub:'Réponse sous 24h'},
-                  {icon:'📱',titre:'Téléphone',val:'+221 33 800 00 00',sub:'Lun-Ven 8h-18h'},
-                  {icon:'💬',titre:'Chat en Direct',val:'Disponible',sub:'Temps de réponse: 5 min'},
-                ].map(c=>(
+                  {icon:'📧',titre:'E-mail',val:contact?.email},
+                  {icon:'📱',titre:'Téléphone',val:contact?.telephone},
+                  {icon:'💬',titre:'WhatsApp',val:contact?.whatsapp},
+                ].map(c=>({...c,
+                  val: contact === null ? 'Chargement…' : (c.val || 'Non renseigné'),
+                  sub: contact?.horaires || 'À régler dans Contenus → Support',
+                })).map(c=>(
                   <div key={c.titre} style={{background:'var(--nd-surface2)',borderRadius:10,padding:'16px',textAlign:'center',border:'1px solid var(--nd-border)'}}>
                     <div style={{fontSize:26,marginBottom:8}}>{c.icon}</div>
                     <div style={{fontWeight:600,fontSize:13}}>{c.titre}</div>
