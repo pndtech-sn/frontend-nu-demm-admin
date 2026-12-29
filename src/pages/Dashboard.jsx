@@ -5,10 +5,21 @@ import {
   BarElement, PointElement, LineElement, Filler,
 } from 'chart.js';
 import { Doughnut, Line } from 'react-chartjs-2';
-import { apiAdmin, apiCommandes, apiFiche, fmtDT, money, Audit } from '../services/api';
+import { apiAdmin, apiCommandes, apiFiche, fmtDT, money, Audit, Auth } from '../services/api';
+import { MENU_SECTIONS, ICONES } from '../components/layout/Sidebar';
+import { useModules } from '../components/layout/useModules';
+
 import { StatCard, StatusBadge, Spinner, KpiRow } from '../components/ui';
 import { Wallet, Car, Package, UserPlus, Navigation, Hourglass, Bike, Users, BadgeDollarSign, Send } from 'lucide-react';
 import { useToast, useAuth, useTheme } from '../context/AppContext';
+
+/**
+ * Chaque compte ne voit que les blocs de son département (ses modules, réglés dans « Administrateurs »).
+ * voit('a', 'b') : vrai si le compte a au moins un de ces modules.
+ */
+const voit = (...modules) => modules.some(m => Auth.can(m));
+const MES_MODULES = () => MENU_SECTIONS.filter(s => s.label !== 'Mon entreprise')
+  .flatMap(s => s.items).filter(m => m.id !== 'dashboard' && Auth.can(m.id));
 
 ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement, PointElement, LineElement, Filler);
 
@@ -22,6 +33,7 @@ export default function Dashboard() {
   const toast = useToast();
   const { user } = useAuth();
   const { dark } = useTheme();
+  useModules();
   const [loading, setLoading] = useState(true);
   const [d, setD] = useState(null);
   const [recent, setRecent] = useState([]);
@@ -38,7 +50,14 @@ export default function Dashboard() {
   const load = async () => {
     setLoading(true);
     try {
-      const [dash, cmds, act, prix, modules] = await Promise.allSettled([apiAdmin.dashboard(), apiCommandes.all(), apiFiche.activite(), apiFiche.statsPrix(), apiAdmin.modules()]);
+      const rien = Promise.resolve(null);
+      const [dash, cmds, act, prix, modules] = await Promise.allSettled([
+        apiAdmin.dashboard(),
+        voit('commandes') ? apiCommandes.all() : rien,
+        voit('clients', 'chauffeurs') ? apiFiche.activite() : rien,
+        voit('tarifs', 'commandes') ? apiFiche.statsPrix() : rien,
+        voit('finances') ? apiAdmin.modules() : rien,
+      ]);
       // Seulement la partie finance des modules (paiements en ligne, recharges, retraits, remboursements)
       if (modules.status === 'fulfilled') setArgent(modules.value?.argent || null);
       if (act.status === 'fulfilled') setActiviteComptes(act.value);
@@ -118,7 +137,7 @@ export default function Dashboard() {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
-          <Link to="/supervision" className="nd-btn nd-btn-primary">🛰 Supervision en direct</Link>
+          {voit('supervision') && <Link to="/supervision" className="nd-btn nd-btn-primary">🛰 Supervision en direct</Link>}
           <button className="nd-btn nd-btn-outline" onClick={load} disabled={loading}>
             {loading ? <><div className="nd-spinner-sm" /> Chargement...</> : '↺ Actualiser'}
           </button>
@@ -127,29 +146,33 @@ export default function Dashboard() {
 
       {loading && !d ? <Spinner center /> : d && (
         <>
-          {d.pushActif === false && (
+          {d.pushActif === false && voit('controle', 'notifications') && (
             <div className="nd-alert nd-alert-warn" style={{ marginBottom: 18 }}>
               <span>⚠ Notifications push désactivées sur le serveur : ajoutez la variable <b>FIREBASE_CREDENTIALS</b> sur Render.</span>
             </div>
           )}
 
           {/* Aujourd'hui */}
+          {voit('finances', 'rapports-finance', 'commandes', 'livraisons', 'clients', 'chauffeurs') && <>
           <div className="db-section-title">Aujourd'hui</div>
           <div className="nd-stat-grid" style={{ marginBottom: 22 }}>
-            <StatCard color="c-green"  icon={<Wallet color="var(--nd-green)" />} value={fmt(revenusJour)} label="Revenus du jour (FCFA)" />
-            <StatCard color="c-red"    icon={<Car color="var(--nd-red)" />} value={fmt(c.aujourdhui)} label="Courses du jour" />
-            <StatCard color="c-purple" icon={<Package color="var(--nd-purple)" />} value={fmt(l.aujourdhui)} label="Livraisons du jour" />
-            <StatCard color="c-blue"   icon={<UserPlus color="var(--nd-blue)" />} value={fmt(u.nouveauxAujourdhui)} label="Nouveaux inscrits" />
+            {voit('finances', 'rapports-finance') && <StatCard color="c-green"  icon={<Wallet color="var(--nd-green)" />} value={fmt(revenusJour)} label="Revenus du jour (FCFA)" />}
+            {voit('commandes') && <StatCard color="c-red"    icon={<Car color="var(--nd-red)" />} value={fmt(c.aujourdhui)} label="Courses du jour" />}
+            {voit('livraisons') && <StatCard color="c-purple" icon={<Package color="var(--nd-purple)" />} value={fmt(l.aujourdhui)} label="Livraisons du jour" />}
+            {voit('clients', 'chauffeurs') && <StatCard color="c-blue"   icon={<UserPlus color="var(--nd-blue)" />} value={fmt(u.nouveauxAujourdhui)} label="Nouveaux inscrits" />}
           </div>
+          </>}
 
           {/* En direct */}
+          {voit('supervision', 'commandes', 'livraisons', 'chauffeurs', 'clients') && <>
           <div className="db-section-title">En ce moment</div>
           <div className="nd-stat-grid" style={{ marginBottom: 22 }}>
-            <StatCard color="c-cyan"   icon={<Navigation color="var(--nd-cyan)" />}  value={fmt((c.enCours || 0) + (l.enCours || 0))} label="Trajets en cours" />
-            <StatCard color="c-amber"  icon={<Hourglass color="var(--nd-amber)" />} value={fmt((c.enAttente || 0) + (l.enAttente || 0))} label="En attente d'un chauffeur" />
-            <StatCard color="c-orange" icon={<Bike color="var(--nd-orange)" />} value={fmt(u.chauffeurs)} label="Chauffeurs inscrits" />
-            <StatCard color="c-teal"   icon={<Users color="var(--nd-teal)" />} value={fmt(u.clients)} label={`Clients${u.suspendus ? ` · ${u.suspendus} suspendu(s)` : ''}`} />
+            {voit('supervision', 'commandes', 'livraisons') && <StatCard color="c-cyan"   icon={<Navigation color="var(--nd-cyan)" />}  value={fmt((c.enCours || 0) + (l.enCours || 0))} label="Trajets en cours" />}
+            {voit('supervision', 'commandes', 'livraisons') && <StatCard color="c-amber"  icon={<Hourglass color="var(--nd-amber)" />} value={fmt((c.enAttente || 0) + (l.enAttente || 0))} label="En attente d'un chauffeur" />}
+            {voit('chauffeurs') && <StatCard color="c-orange" icon={<Bike color="var(--nd-orange)" />} value={fmt(u.chauffeurs)} label="Chauffeurs inscrits" />}
+            {voit('clients') && <StatCard color="c-teal"   icon={<Users color="var(--nd-teal)" />} value={fmt(u.clients)} label={`Clients${u.suspendus ? ` · ${u.suspendus} suspendu(s)` : ''}`} />}
           </div>
+          </>}
 
           {/* Argent en ligne (Wave / Orange Money) */}
           {argent && <>
@@ -176,7 +199,7 @@ export default function Dashboard() {
                   <thead><tr><th></th><th>Comptes</th><th>Nouveaux (7 j)</th><th>Actifs 24 h</th><th>Actifs 7 j</th><th>Actifs 30 j</th>
                     <th>⚠ Inactifs ≥ {activiteComptes.seuilAlerteJours} j</th><th>Jamais revenus</th><th title="Appareils qui reçoivent les notifications">Joignables</th></tr></thead>
                   <tbody>
-                    {[['clients', 'Clients', '/clients'], ['chauffeurs', 'Chauffeurs', '/chauffeurs']].map(([k, nom, lien]) => {
+                    {[['clients', 'Clients', '/clients'], ['chauffeurs', 'Chauffeurs', '/chauffeurs']].filter(([k]) => voit(k)).map(([k, nom, lien]) => {
                       const a = activiteComptes[k] || {};
                       return <tr key={k}>
                         <td><Link to={lien}><b>{nom}</b></Link></td>
@@ -211,19 +234,21 @@ export default function Dashboard() {
           </>}
 
           {/* Courbes 14 jours */}
-          <div className="nd-grid-2">
-            <div className="nd-card">
+          {(voit('commandes', 'livraisons') || voit('finances', 'rapports-finance')) && (
+          <div className={voit('commandes', 'livraisons') && voit('finances', 'rapports-finance') ? 'nd-grid-2' : ''}>
+            {voit('commandes', 'livraisons') && <div className="nd-card">
               <div className="nd-card-header"><span className="nd-card-title">Activité — 14 derniers jours</span></div>
               <div className="nd-card-body"><div style={{ height: 240 }}><Line data={activite} options={lineOpts} /></div></div>
-            </div>
-            <div className="nd-card">
+            </div>}
+            {voit('finances', 'rapports-finance') && <div className="nd-card">
               <div className="nd-card-header">
                 <span className="nd-card-title">Revenus — 14 derniers jours</span>
                 <small className="nd-cell-sub">Total : {money(revenusTotal)}</small>
               </div>
               <div className="nd-card-body"><div style={{ height: 240 }}><Line data={revenus} options={{ ...lineOpts, plugins: { legend: { display: false } } }} /></div></div>
-            </div>
+            </div>}
           </div>
+          )}
 
           {argent && (
             <div className="nd-card" style={{ marginTop: 20 }}>
@@ -235,9 +260,10 @@ export default function Dashboard() {
             </div>
           )}
 
-          <div className="nd-grid-2" style={{ marginTop: 20 }}>
+          {voit('commandes', 'livraisons', 'supervision') && (
+          <div className={voit('commandes') ? 'nd-grid-2' : ''} style={{ marginTop: 20 }}>
             {/* Dernières commandes */}
-            <div className="nd-card">
+            {voit('commandes') && <div className="nd-card">
               <div className="nd-card-header">
                 <span className="nd-card-title">Dernières courses</span>
                 <Link to="/commandes" className="nd-btn nd-btn-ghost nd-btn-sm">Voir tout →</Link>
@@ -263,7 +289,7 @@ export default function Dashboard() {
                   </table>
                 </div>
               </div>
-            </div>
+            </div>}
 
             {/* Qualité de service */}
             <div className="nd-card">
@@ -286,22 +312,18 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
+          )}
 
           {/* Actions rapides */}
           <div className="nd-card" style={{ marginTop: 20 }}>
-            <div className="nd-card-header"><span className="nd-card-title">Actions rapides</span></div>
+            <div className="nd-card-header"><span className="nd-card-title">Mes modules</span></div>
             <div className="nd-card-body">
               <div className="db-actions">
-                {[
-                  { to: '/supervision', icon: '🛰', label: 'Carte en direct' },
-                  { to: '/notifications', icon: '🔔', label: 'Envoyer une notification' },
-                  { to: '/chauffeurs', icon: '🏍', label: 'Gérer les chauffeurs' },
-                  { to: '/clients', icon: '👤', label: 'Gérer les clients' },
-                  { to: '/commandes', icon: '🛒', label: 'Toutes les courses' },
-                  { to: '/audit', icon: '📋', label: "Journal d'audit" },
-                ].map(a => (
-                  <Link key={a.to} to={a.to} className="db-action"><span>{a.icon}</span>{a.label}</Link>
-                ))}
+                {MES_MODULES().map(m => {
+                  const Icone = ICONES[m.id];
+                  return <Link key={m.id} to={m.to} className="db-action"><span>{Icone && <Icone size={18} />}</span>{m.label}</Link>;
+                })}
+                {!MES_MODULES().length && <span className="nd-cell-sub">Aucun module ouvert à votre compte : demandez au super administrateur.</span>}
               </div>
             </div>
           </div>
