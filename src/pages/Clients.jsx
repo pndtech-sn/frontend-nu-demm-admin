@@ -5,6 +5,7 @@ import { Avatar, Modal, EmptyRow, LoadingRow, usePagination } from '../component
 import useAuChargement from '../hooks/useAuChargement';
 import { useTriPeriode } from '../components/TriPeriode';
 import { useToast } from '../context/AppContext';
+import ImportComptes from '../components/ImportComptes';
 
 /** Tri et période : date d'inscription ou dernière connexion */
 const DATES = [['INSCRIPTION', 'Inscription', c => c.dateInscription], ['CONNEXION', 'Dernière connexion', c => c.derniereConnexion]];
@@ -126,6 +127,7 @@ export default function Clients() {
             <option value="JAMAIS">Jamais revenus</option>
           </select>
           <button className="nd-btn nd-btn-outline" onClick={load}>↺</button>
+          <ImportComptes genre="clients" onTermine={load} />
           <button className="nd-btn nd-btn-primary" onClick={()=>openModal()}>+ Nouveau Client</button>
         </div>
       </div>

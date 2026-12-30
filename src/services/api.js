@@ -562,6 +562,13 @@ export const apiHistorique = {
   associer: (vehiculeId, chauffeurId) => put(`/api/admin/vehicules/${vehiculeId}/chauffeur`, { chauffeurId }),
 };
 
+/** Import en masse (CSV lu dans le navigateur) : { lignes, verifier, mettreAJour } */
+export const apiImport = {
+  chauffeurs: d => post('/api/admin/import/chauffeurs', d),
+  clients:    d => post('/api/admin/import/clients', d),
+  vehicules:  d => post('/api/admin/import/vehicules', d),
+};
+
 export const apiReservations = {
   byTrajet: id => get(EP.RESA_TRAJET(id)),
   byClient: id => get(EP.RESA_CLIENT(id)),

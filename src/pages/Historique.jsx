@@ -4,6 +4,7 @@ import { StatusBadge, Modal, EmptyRow, LoadingRow, MiniCard, usePagination } fro
 import useAuChargement from '../hooks/useAuChargement';
 import { useTriPeriode } from '../components/TriPeriode';
 import { useToast } from '../context/AppContext';
+import ImportComptes from '../components/ImportComptes';
 import { FicheTrajet, FicheReservation, CATEGORIES, BadgeCategorie, BadgePaiement, fcfa, joli } from '../components/FicheTrajet';
 
 /**
@@ -371,6 +372,7 @@ export function Vehicules() {
         <div className="nd-page-header-actions">
           <div className="nd-search-box"><span>🔍</span><input placeholder="Plaque, marque, propriétaire, téléphone..." value={search} onChange={e => setSearch(e.target.value)} /></div>
           <button className="nd-btn nd-btn-outline" onClick={load}>↺</button>
+          <ImportComptes genre="vehicules" onTermine={load} />
         </div>
       </div>
       <Onglets valeur={filtre} onChange={setFiltre} options={[

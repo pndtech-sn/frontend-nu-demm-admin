@@ -7,6 +7,7 @@ import { Avatar, MiniCard, Modal, EmptyRow, LoadingRow, usePagination } from '..
 import useAuChargement from '../hooks/useAuChargement';
 import { useTriPeriode } from '../components/TriPeriode';
 import { useToast } from '../context/AppContext';
+import ImportComptes from '../components/ImportComptes';
 
 const TYPES = ['VOITURE_COURSE','MOTO_TAXI','TAXI_BOKKO','MOTO_2_ROUES','MOTO_3_ROUES','FOURGONNETTE','CAMION'];
 const LABELS = { VOITURE_COURSE:'🚗 Voiture Course',MOTO_TAXI:'🛵 Moto-taxi (Jakarta)',MOTO_2_ROUES:'🏍 Moto 2 roues',MOTO_3_ROUES:'🛺 Moto 3 roues',FOURGONNETTE:'🚐 Fourgonnette',TAXI_BOKKO:'🚕 Taxi Bokko',CAMION:'🚚 Camion' };
@@ -15,8 +16,12 @@ const LABELS = { VOITURE_COURSE:'🚗 Voiture Course',MOTO_TAXI:'🛵 Moto-taxi 
 const DATES = [['INSCRIPTION', 'Inscription', c => c.dateInscription], ['CONNEXION', 'Dernière connexion', c => c.derniereConnexion]];
 const TRIS = [['NOM', 'Nom (A → Z)', (a, b) => (a.name || '').localeCompare(b.name || '', 'fr')],
   ['NOTE', 'Meilleure note', (a, b) => (b.noteMoyenne || 0) - (a.noteMoyenne || 0)]];
+// Mêmes titres que l'import : un fichier exporté se réimporte tel quel (chauffeur + véhicule sur la même ligne)
 const CSV = { nom: 'chauffeurs', colonnes: [['ID', c => c.id], ['Nom', c => c.name], ['Téléphone', c => c.telephone], ['Email', c => c.email],
-  ['Service', c => c.service], ['Véhicule', c => [c.vehicule?.marque, c.vehicule?.modele].filter(Boolean).join(' ')], ['Immatriculation', c => c.vehicule?.numeroImmatriculation],
+  ['Service', c => c.service], ['N° permis', c => c.numeroDePermis], ['Expiration permis', c => c.dateExpirationDuPermis],
+  ['Type de véhicule', c => c.vehicule?.type], ['Marque', c => c.vehicule?.marque], ['Modèle', c => c.vehicule?.modele],
+  ['Couleur', c => c.vehicule?.couleur], ['Année', c => c.vehicule?.anneeFabrication], ['Places', c => c.vehicule?.nombrePlaces],
+  ['Immatriculation', c => c.vehicule?.numeroImmatriculation],
   ['Compte', c => (c.compteActif === false ? 'Suspendu' : 'Actif')], ['Inscrit le', c => fmtDT(c.dateInscription)], ['Dernière connexion', c => fmtDT(c.derniereConnexion)]] };
 
 export default function Chauffeurs() {
@@ -185,6 +190,7 @@ export default function Chauffeurs() {
             <option value="JAMAIS">Jamais revenus</option>
           </select>
           <button className="nd-btn nd-btn-outline" onClick={load}>↺</button>
+          <ImportComptes genre="chauffeurs" onTermine={load} />
           <button className="nd-btn nd-btn-primary" onClick={()=>openModal()}>+ Nouveau Chauffeur</button>
         </div>
       </div>
