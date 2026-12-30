@@ -11,45 +11,56 @@ import { useToast } from '../context/AppContext';
  * Seul réglage propre à cette page : l'adresse du serveur utilisée par cet ordinateur.
  */
 
-/** [module (droits), titre, description, lien, [[test de clé, libellé]]] */
+/**
+ * Sujets, dans l'ordre où un responsable les cherche : [module (droits), titre, description, [[test de clé, libellé, lien]]].
+ * Chaque ligne mène directement à l'onglet où le réglage se modifie.
+ */
+const C = o => `/controle?onglet=${o}`;
 const PAGES = [
-  ['controle', '📱 Contrôle des apps', 'Maintenance, versions, effets du ciel, fêtes, demandes, recherche, prix, livraison, code SMS', '/controle', [
-    [k => /^(MAINTENANCE_(CLIENT|CHAUFFEUR|MESSAGE))$/.test(k), 'Maintenance des apps et message'],
-    [k => /^(VERSION_MIN_|MAJ_AUTO_|LIEN_(PLAY|APPLE)_)/.test(k), 'Version minimale, mise à jour obligatoire, liens des stores'],
-    [k => k === 'CIEL_MODE' || k.startsWith('ECLAIRS_'), 'Effets du ciel (éclairs, soleil, pluie)'],
-    [k => ['THEME_FETE', 'FETE_MESSAGE', 'FETE_DECOR'].includes(k) || k.startsWith('FETES_'), 'Fêtes : calendrier (Nouvel An, Tabaski, Octobre rose…), thème forcé, décor, messages'],
-    [k => k === 'DELAI_REPONSE_CHAUFFEUR', 'Temps pour accepter une demande'],
-    [k => k.startsWith('RECHERCHE_'), 'Recherche des chauffeurs (rayons par service et par région)'],
-    [k => k.startsWith('HAUSSE_') || k.startsWith('OFFRE'), 'Prix négociés (hausses du client, offres des chauffeurs)'],
-    [k => ['REMISE_SECURISEE', 'COLIS_SMS_DESTINATAIRE', 'FRAIS_ARRET', 'PRIX_AIDE_CHARGEMENT'].includes(k) || k.startsWith('ASSURANCE_'), 'Livraison et Cargo (code de remise, SMS, arrêts, assurance)'],
-    [k => k.startsWith('OTP_'), 'Code SMS à la connexion, numéros de démonstration'],
-    [k => k === 'DOCUMENTS_OBLIGATOIRES', 'Documents obligatoires des chauffeurs'],
+  ['controle', '⏸ Disponibilité des apps', "Mettre une app en pause, obliger une mise à jour", [
+    [k => /^(MAINTENANCE_(CLIENT|CHAUFFEUR|MESSAGE))$/.test(k), 'Mettre une app en pause (maintenance) et son message', C('DISPO')],
+    [k => /^(VERSION_MIN_|MAJ_AUTO_|LIEN_(PLAY|APPLE)_)/.test(k), 'Version minimale, mise à jour obligatoire, liens des stores', C('DISPO')],
   ]],
-  ['sessions', '🔐 Sessions & connexion', 'Durée des sessions, comptes inactifs, double vérification des admins', '/sessions', [
-    [k => k.startsWith('SESSION_'), 'Durée des sessions (clients, chauffeurs, admins)'],
-    [k => k === 'ALERTE_INACTIVITE_JOURS', "Alerte d'inactivité"],
-    [k => k === 'ADMIN_DOUBLE_VERIF', 'Double vérification des administrateurs'],
+  ['controle', '🚖 Courses et chauffeurs', 'Comment une demande trouve un chauffeur, prix négociés, documents', [
+    [k => k === 'DELAI_REPONSE_CHAUFFEUR', 'Temps pour accepter une demande', C('COURSES')],
+    [k => k.startsWith('RECHERCHE_'), 'Distance de recherche des chauffeurs (par service et par région)', C('COURSES')],
+    [k => k.startsWith('HAUSSE_') || k.startsWith('OFFRE'), 'Prix négociés (hausses du client, offres des chauffeurs)', C('COURSES')],
+    [k => k === 'DOCUMENTS_OBLIGATOIRES', 'Documents obligatoires des chauffeurs', C('COURSES')],
   ]],
-  ['contenus', '☎ Textes des apps', 'Coordonnées du service client, pages Conditions, FAQ, À propos', '/contenus', [
-    [() => false, 'Téléphone, WhatsApp, e-mail et horaires du service client'],
+  ['controle', '📦 Livraison et Cargo', 'Remise des colis, suppléments, assurance', [
+    [k => ['REMISE_SECURISEE', 'COLIS_SMS_DESTINATAIRE'].includes(k), 'Code de remise, SMS au destinataire', C('LIVRAISON')],
+    [k => ['FRAIS_ARRET', 'PRIX_AIDE_CHARGEMENT'].includes(k) || k.startsWith('ASSURANCE_'), 'Arrêts en plus, manutentionnaires, assurance du colis', C('LIVRAISON')],
   ]],
-  ['finances', '💳 Paiements en ligne', 'Wave, Orange Money, réservation sans paiement, mode test', '/finances?onglet=PAIEMENTS', [
-    [k => k.startsWith('PAIEMENT_') || k === 'RESERVATION_SANS_PAIEMENT', 'Paiement en ligne, Wave, Orange Money, temps pour payer'],
-    [k => k.startsWith('MODE_TEST_'), 'Mode test et numéros des testeurs'],
+  ['controle', '🔐 Connexion et sécurité', 'Code SMS, durée des sessions, sécurité des administrateurs', [
+    [k => k.startsWith('OTP_'), 'Code SMS à la connexion, numéros de démonstration, compteur de SMS', C('CONNEXION')],
+    [k => k.startsWith('SESSION_') || k.startsWith('DECONNEXION_FORCEE_'), 'Durée des sessions, déconnecter tout le monde', '/sessions', 'sessions'],
+    [k => k === 'ALERTE_INACTIVITE_JOURS', "Alerte d'inactivité des comptes", '/sessions', 'sessions'],
+    [k => k === 'ADMIN_DOUBLE_VERIF', 'Double vérification des administrateurs', '/sessions', 'sessions'],
   ]],
-  ['finances', '💰 Modèle économique et annulations', 'Commission, solde, défis, fidélité, parrainage, frais et pénalités', '/finances?onglet=REGLAGES', [
-    [k => k.startsWith('ECO_'), 'Commission, solde prépayé, retraits, défis, fidélité, parrainage'],
-    [k => k.startsWith('ANNUL_') || k.startsWith('PENALITE_'), "Frais d'annulation et pénalités"],
+  ['controle', '🎨 Apparence des apps', 'Ciel animé, fêtes, logo décoré', [
+    [k => k === 'CIEL_MODE' || k.startsWith('ECLAIRS_'), 'Effets du ciel (éclairs, soleil, pluie)', C('APPARENCE')],
+    [k => k === 'THEME_FETE' || k.startsWith('FETE'), 'Fêtes : calendrier, thème du moment, décor, logo, messages', C('APPARENCE')],
   ]],
-  ['tarifs', '🏷 Tarifs', 'Grilles de prix, prix par région, majorations', '/tarifs', [
-    [k => k === 'TARIF_REGIONS', 'Prix par région'],
-    [k => k.startsWith('MAJORATION_'), 'Majorations (heures de pointe, pluie, forte demande)'],
+  ['contenus', '☎ Textes et service client', 'Coordonnées du service client, pages Conditions, FAQ, À propos', [
+    [() => false, 'Téléphone, WhatsApp, e-mail et horaires du service client', '/contenus'],
   ]],
-  ['entreprises', '🚌 Entreprises de transport', "Prix des abonnements, jours d'essai, rappels", '/entreprises', [
-    [k => k.startsWith('ABONNEMENT_'), "Abonnements : essai, grâce, rappels, remises"],
+  ['tarifs', '🏷 Prix des courses', 'Grilles de prix, prix par région, majorations', [
+    [k => k === 'TARIF_REGIONS', 'Prix par région', '/tarifs'],
+    [k => k.startsWith('MAJORATION_'), 'Majorations (heures de pointe, pluie, forte demande)', '/tarifs'],
   ]],
-  ['wolof-ndiaye', '🎙 Wolof Ndiaye', 'Assistant vocal des deux apps', '/wolof-ndiaye', [
-    [k => k.startsWith('VOIX_'), 'Assistant dans chaque app, réponses à voix haute, secours Gemini'],
+  ['finances', '💳 Paiements en ligne', 'Wave, Orange Money, réservation sans paiement, mode test', [
+    [k => k.startsWith('PAIEMENT_') || k === 'RESERVATION_SANS_PAIEMENT', 'Paiement en ligne, Wave, Orange Money, temps pour payer', '/finances?onglet=PAIEMENTS'],
+    [k => k.startsWith('MODE_TEST_'), 'Mode test et numéros des testeurs', '/finances?onglet=PAIEMENTS'],
+  ]],
+  ['finances', '💰 Argent des chauffeurs et annulations', 'Commission, solde, retraits, défis, fidélité, parrainage, pénalités', [
+    [k => k.startsWith('ECO_'), 'Commission, solde prépayé, retraits, défis, fidélité, parrainage', '/finances?onglet=REGLAGES'],
+    [k => k.startsWith('ANNUL_') || k.startsWith('PENALITE_'), "Frais d'annulation et pénalités", '/finances?onglet=REGLAGES'],
+  ]],
+  ['entreprises', '🚌 Entreprises de transport', "Prix des abonnements, jours d'essai, rappels", [
+    [k => k.startsWith('ABONNEMENT_'), 'Abonnements : essai, délai de grâce, rappels, remises', '/entreprises'],
+  ]],
+  ['wolof-ndiaye', '🎙 Assistant vocal Wolof Ndiaye', 'Assistant vocal des deux apps', [
+    [k => k.startsWith('VOIX_'), 'Assistant dans chaque app, réponses à voix haute, secours', '/wolof-ndiaye'],
   ]],
 ];
 /** Écrits par le serveur lui-même (versions lues sur les stores…) : pas de page */
@@ -66,7 +77,7 @@ export default function Parametres() {
 
   const cles = useMemo(() => Object.keys(config || {}), [config]);
   /** Réglages du serveur rangés sur aucune page : à signaler (ne devrait pas arriver) */
-  const sansPage = useMemo(() => cles.filter(k => !INTERNES(k) && !PAGES.some(([, , , , l]) => l.some(([f]) => f(k)))), [cles]);
+  const sansPage = useMemo(() => cles.filter(k => !INTERNES(k) && !PAGES.some(([, , , l]) => l.some(([f]) => f(k)))), [cles]);
 
   if (!config) return <Spinner center />;
 
@@ -75,10 +86,11 @@ export default function Parametres() {
 
   return (
     <div className="fade-in">
+      <style>{CSS}</style>
       <div className="nd-page-header">
         <div className="nd-page-header-left">
           <h1>Paramètres</h1>
-          <p>Où se règle chaque chose : un réglage = une seule page. Cherchez, puis ouvrez la page.</p>
+          <p>Tous les réglages, rangés par sujet. Cliquez sur une ligne pour aller directement au bon endroit, ou cherchez un mot.</p>
         </div>
         <div className="nd-page-header-actions">
           <div className="nd-search-box"><span>🔍</span><input autoFocus placeholder="Ex. OTP, commission, Tabaski, WhatsApp…" value={recherche} onChange={e => setRecherche(e.target.value)} /></div>
@@ -86,22 +98,20 @@ export default function Parametres() {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 16 }}>
-        {PAGES.map(([module, titre, description, lien, liste]) => {
+        {PAGES.map(([module, titre, description, liste]) => {
           const lignes = liste.filter(([f, libelle]) => correspond(titre, description, libelle) || (q && cles.some(k => f(k) && k.toLowerCase().includes(q))));
           if (!lignes.length) return null;
-          const acces = Auth.can(module);
           return (
-            <div key={lien} className="nd-card" style={{ display: 'flex', flexDirection: 'column' }}>
+            <div key={titre} className="nd-card" style={{ display: 'flex', flexDirection: 'column' }}>
               <div className="nd-card-header"><span className="nd-card-title">{titre}</span></div>
               <div className="nd-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
                 <small className="nd-cell-sub">{description}</small>
-                <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4, fontSize: 13 }}>
-                  {lignes.map(([, libelle]) => <li key={libelle}>{libelle}</li>)}
-                </ul>
-                <div style={{ marginTop: 'auto' }}>
-                  {acces
-                    ? <Link to={lien} className="nd-btn nd-btn-primary nd-btn-sm">Ouvrir →</Link>
-                    : <small className="nd-cell-sub">Page réservée à d'autres rôles</small>}
+                <div style={{ display: 'grid', gap: 6 }}>
+                  {lignes.map(([, libelle, lien, droit]) => (
+                    Auth.can(droit || module)
+                      ? <Link key={libelle} to={lien} className="pm-lien">{libelle} <span aria-hidden>→</span></Link>
+                      : <span key={libelle} className="pm-lien pm-ferme" title="Page réservée à d'autres rôles">{libelle} 🔒</span>
+                  ))}
                 </div>
               </div>
             </div>
@@ -132,3 +142,9 @@ export default function Parametres() {
     </div>
   );
 }
+
+const CSS = `
+.pm-lien{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--nd-border);color:inherit;text-decoration:none;font-size:13px}
+a.pm-lien:hover{border-color:var(--nd-primary);background:rgba(124,58,237,.06);color:var(--nd-primary)}
+.pm-ferme{opacity:.6;cursor:not-allowed}
+`;

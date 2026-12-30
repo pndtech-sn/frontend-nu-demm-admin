@@ -345,6 +345,8 @@ export const apiControle = {
   modifierTarifRegion:  (region, code, d) => put(`/api/admin/tarifs/regions/${region}/${code}`, d),
   supprimerTarifRegion: (region, code)    => del(`/api/admin/tarifs/regions/${region}/${code}`),
   config:          ()         => get('/api/admin/config'),
+  /** Valeurs d'origine des réglages (« Par défaut : … », « Rétablir ») */
+  defauts:         ()         => get('/api/admin/config/defauts'),
   modifierConfig:  d          => put('/api/admin/config', d),
   verifierStores:  ()         => post('/api/admin/versions/verifier'),
   documents:       (statut = 'EN_ATTENTE') => get(`/api/admin/documents?statut=${statut}`),
