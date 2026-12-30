@@ -9,6 +9,10 @@ import CarteGenerale from '../components/CarteGenerale';
 import FicheUtilisateur from '../components/FicheUtilisateur';
 import { iconeVehicule, iconeDemande, iconeDrapeau, libelleVehicule, SENEGAL, SERVICES_DEMANDE, serviceDe } from '../components/carteIcones';
 import { useRegions, SelectZone, CadrerZone, Legende, GlisserPaveTactile } from '../components/FiltreZone';
+import VueSenegal from '../components/supervision/VueSenegal';
+import Attention from '../components/supervision/Attention';
+import CoursesSuspectes from '../components/supervision/CoursesSuspectes';
+import { etatsRegions, aSurveiller } from '../components/supervision/etatRegions';
 
 const REFRESH_MS = 5000;
 
@@ -96,10 +100,14 @@ export default function Supervision() {
   const [fitToken, setFitToken] = useState(0);
   const [, tick] = useState(0);
   const firstLoad = useRef(true);
-  /** TRAJETS : trajets en direct ; CARTE : tous les clients et chauffeurs */
-  // Liens directs : /supervision?mode=carte&zone=DAKAR
+  /** VUE : le Sénégal par région ; TRAJETS : trajets en direct ; CARTE : clients et chauffeurs ; SUSPECTES : fausses courses */
+  // Liens directs : /supervision?mode=trajets&zone=DAKAR
   const params = new URLSearchParams(window.location.search);
-  const [mode, setMode] = useState(params.get('mode') === 'carte' ? 'CARTE' : 'TRAJETS');
+  const MODES = { vue: 'VUE', trajets: 'TRAJETS', carte: 'CARTE', suspectes: 'SUSPECTES' };
+  const [mode, setMode] = useState(MODES[params.get('mode')] || 'VUE');
+  const [contours, setContours] = useState([]);
+  const [parRegion, setParRegion] = useState({});
+  const [suspectes, setSuspectes] = useState(null);
   /** Zone : '' = tout le Sénégal, sinon le code d'une des 14 régions */
   const [zone, setZone] = useState((params.get('zone') || '').toUpperCase());
   const [jetonZone, setJetonZone] = useState(0);
@@ -113,8 +121,11 @@ export default function Supervision() {
       setItems(liste);
       setSos(alertesSos);
       setPresence({ enLigne: res?.chauffeursEnLigne ?? null, libres: res?.chauffeursLibres ?? null });
-      // Son : seulement pour un problème ou un SOS qui n'était pas là au rafraîchissement d'avant
-      const cles = new Set([...liste.filter(it => it.alertes?.length).map(keyOf), ...alertesSos.map(a => `SOS-${a.id}`)]);
+      setParRegion(res?.parRegion || {});
+      setSuspectes(res?.suspectes || null);
+      // Son : seulement pour un problème, un SOS ou une course suspecte qui n'était pas là au rafraîchissement d'avant
+      const cles = new Set([...liste.filter(it => it.alertes?.length).map(keyOf), ...alertesSos.map(a => `SOS-${a.id}`),
+        ...(res?.suspectes?.hautes ? [`SUSP-${res.suspectes.hautes}`] : [])]);
       if (dejaVus.current && [...cles].some(c => !dejaVus.current.has(c)) && lireSon()) bip();
       dejaVus.current = cles;
       setUpdatedAt(Date.now());
@@ -126,9 +137,16 @@ export default function Supervision() {
   };
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); apiAdmin.contours().then(c => setContours(c || [])).catch(() => {}); }, []);
+  // L'adresse garde la vue et la région (lien à partager, retour arrière)
   useEffect(() => {
-    if (!live || mode !== 'TRAJETS') return;
+    const q = new URLSearchParams();
+    if (mode !== 'VUE') q.set('mode', mode.toLowerCase());
+    if (zone) q.set('zone', zone);
+    window.history.replaceState(null, '', `${window.location.pathname}${q.toString() ? `?${q}` : ''}`);
+  }, [mode, zone]);
+  useEffect(() => {
+    if (!live || (mode !== 'TRAJETS' && mode !== 'VUE')) return;
     const t = setInterval(load, REFRESH_MS);
     return () => clearInterval(t);
     // eslint-disable-next-line
@@ -170,6 +188,19 @@ export default function Supervision() {
   };
   const sosZone = sos.filter(a => !zone || a.region === zone);
 
+  // État de chaque région et ce qui demande l'attention (bandeau)
+  const listeRegions = contours.length ? contours : regions;
+  const etats = useMemo(() => etatsRegions(listeRegions, items, sos, parRegion), [listeRegions, items, sos, parRegion]);
+  const attention = useMemo(() => aSurveiller(etats, sos, suspectes), [etats, sos, suspectes]);
+  const choisirZone = z => { setZone(z); setSelected(null); setJetonZone(j => j + 1); };
+  const agir = a => {
+    if (a.type === 'SOS') { window.location.href = '/sos'; return; }
+    if (a.type === 'SUSPECTES') { setMode('SUSPECTES'); return; }
+    setMode('TRAJETS');
+    if (a.filtre) setFilter(a.filtre);
+    choisirZone(a.zone || '');
+  };
+
   const focus = it => {
     setSelected(keyOf(it));
     setFitToken(t => t + 1);
@@ -207,17 +238,21 @@ export default function Supervision() {
         </div>
         <div className="nd-page-header-actions">
           <div className="sv-chips" style={{ padding: 0 }}>
+            <button className={`sv-chip ${mode === 'VUE' ? 'active' : ''}`} onClick={() => setMode('VUE')}>🇸🇳 Vue du Sénégal</button>
             <button className={`sv-chip ${mode === 'TRAJETS' ? 'active' : ''}`} onClick={() => setMode('TRAJETS')}>🛰 Trajets en direct</button>
             <button className={`sv-chip ${mode === 'CARTE' ? 'active' : ''}`} onClick={() => setMode('CARTE')}>🗺 Clients &amp; chauffeurs</button>
+            <button className={`sv-chip ${mode === 'SUSPECTES' ? 'active' : ''}`} onClick={() => setMode('SUSPECTES')}>
+              🚩 Courses suspectes{suspectes?.aVerifier ? ` (${suspectes.aVerifier})` : ''}
+            </button>
           </div>
-          <SelectZone value={zone} regions={regions}
-            onChange={z => { setZone(z); setSelected(null); setJetonZone(j => j + 1); }}
-            compter={mode === 'TRAJETS' ? (code => items.filter(it => !code || it.region === code).length) : null} />
-          {mode === 'TRAJETS' && <>
-          <div className="nd-search-box">
+          {mode !== 'SUSPECTES' && <SelectZone value={zone} regions={regions}
+            onChange={choisirZone}
+            compter={mode !== 'CARTE' ? (code => items.filter(it => !code || it.region === code).length) : null} />}
+          {(mode === 'TRAJETS' || mode === 'VUE') && <>
+          {mode === 'TRAJETS' && <div className="nd-search-box">
             <span>🔍</span>
             <input placeholder="N°, adresse, client, chauffeur..." value={search} onChange={e => setSearch(e.target.value)} />
-          </div>
+          </div>}
           <button className="nd-btn nd-btn-outline" title="Bip quand un nouveau problème ou un SOS arrive"
             onClick={() => setSon(v => { try { localStorage.setItem('nd-supervision-son', v ? '0' : '1'); } catch { /* stockage bloqué */ } if (!v) bip(); return !v; })}>
             {son ? '🔔 Son' : '🔕 Son'}
@@ -225,14 +260,21 @@ export default function Supervision() {
           <button className={`nd-btn ${live ? 'nd-btn-outline' : 'nd-btn-primary'}`} onClick={() => setLive(l => !l)}>
             {live ? '⏸ Pause' : '▶ Reprendre'}
           </button>
-          <button className="nd-btn nd-btn-outline" onClick={() => { setSelected(null); setFitToken(t => t + 1); }}>
+          {mode === 'TRAJETS' && <button className="nd-btn nd-btn-outline" onClick={() => { setSelected(null); setFitToken(t => t + 1); }}>
             ⤢ Tout voir
-          </button>
+          </button>}
           </>}
         </div>
       </div>
 
-      {mode === 'CARTE' ? <CarteGenerale zone={zone} regions={regions} jetonZone={jetonZone} /> : <>
+      {(mode === 'VUE' || mode === 'TRAJETS') && !loading && <Attention elements={attention} onAction={agir} />}
+
+      {mode === 'VUE' ? (
+        <VueSenegal contours={contours} etats={etats} items={items} zone={zone} onZone={choisirZone} dark={dark}
+          onVoir={code => { setMode('TRAJETS'); setFilter('ALL'); choisirZone(code); }} />
+      ) : mode === 'SUSPECTES' ? (
+        <CoursesSuspectes onFiche={setFiche} onChange={load} />
+      ) : mode === 'CARTE' ? <CarteGenerale zone={zone} regions={regions} jetonZone={jetonZone} /> : <>
 
       <div className="nd-mini-stats sv-stats" style={{ marginBottom: 18 }}>
         <MiniCard color="var(--nd-amber)"  value={counts.attente}    label="En attente d'un chauffeur" />

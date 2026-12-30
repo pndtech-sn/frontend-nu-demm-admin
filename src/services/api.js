@@ -393,6 +393,11 @@ export const apiAdmin = {
   modules:   () => get('/api/admin/dashboard/modules'),
   /** Courses / livraisons en attente ou en cours avec position du chauffeur. */
   live:      () => get(EP.ADMIN_LIVE),
+  /** Contours des 14 régions (carte des régions de la supervision) */
+  contours:  () => get('/api/admin/live/contours'),
+  /** Courses suspectes (fausses courses pour les défis) : A_VERIFIER | NORMALE | FRAUDE | TOUS */
+  suspectes: (statut = 'A_VERIFIER') => get(`/api/admin/live/suspectes?statut=${statut}`),
+  trancher:  (id, d) => put(`/api/admin/live/suspectes/${id}`, d),
   /** cible : CLIENTS | CHAUFFEURS | TOUS | UTILISATEUR (avec userId). */
   push:      d  => post(EP.ADMIN_PUSH, d),
 };
