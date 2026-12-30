@@ -93,8 +93,9 @@ export const CSS_REGLAGES = `
 .rg-resume{margin:0 0 14px;color:var(--nd-text-muted);font-size:13px;line-height:1.5}
 .rg-grille{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px 16px}
 .rg-champ{display:flex;flex-direction:column;gap:5px}
-.rg-tete{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.rg-tete label,.rg-tete b{font-weight:600;font-size:14px}
+.rg-tete{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.rg-tete label,.rg-tete b{font-weight:600;font-size:14px;line-height:1.35}
+.rg-grille .rg-tete label,.rg-grille .rg-tete b{min-height:2.7em;display:flex;align-items:flex-end}
 .rg-saisie{display:flex;align-items:center;gap:8px}
 .rg-aide{color:var(--nd-text-muted);font-size:12px;line-height:1.45}
 .rg-defaut{color:var(--nd-text-muted);font-size:11.5px;display:flex;align-items:center;gap:8px}
@@ -104,8 +105,8 @@ export const CSS_REGLAGES = `
 .rg-bascule:first-of-type{border-top:none;padding-top:0}
 .rg-texte{display:flex;flex-direction:column;gap:4px;max-width:760px}
 .rg-sous-titre{font-weight:700;font-size:13px;margin:18px 0 10px;color:var(--nd-text)}
-.rg-onglets{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
-.rg-onglet{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 14px;border-radius:12px;border:2px solid var(--nd-border);background:var(--nd-surface);color:inherit;cursor:pointer;min-width:170px;position:relative}
+.rg-onglets{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin:4px 0 6px}
+.rg-onglet{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 14px;border-radius:12px;border:2px solid var(--nd-border);background:var(--nd-surface);color:inherit;cursor:pointer;position:relative}
 .rg-onglet small{color:var(--nd-text-muted);font-size:11px;font-weight:500}
 .rg-onglet.actif{border-color:var(--nd-primary);background:rgba(124,58,237,.07)}
 .rg-onglet .rg-point{position:absolute;top:8px;right:10px;width:8px;height:8px;border-radius:50%;background:#f59e0b}
