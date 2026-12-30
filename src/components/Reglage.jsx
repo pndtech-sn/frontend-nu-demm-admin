@@ -20,16 +20,16 @@ export function Cible({ apps }) {
   return <span className="rg-cible" style={{ color: c[1], borderColor: `${c[1]}55`, background: `${c[1]}0f` }}>{c[0]}</span>;
 }
 
-/** « Par défaut : 30 secondes · Rétablir » */
+/** « Par défaut : 30 secondes · Rétablir », seulement quand la valeur a été changée (et que le défaut n'est pas vide) */
 export function Defaut({ form, set, defauts, cle, texte }) {
   const d = defauts?.[cle];
-  if (d === undefined) return null;
+  if (d === undefined || d === '') return null;
   const v = form[cle] ?? '';
-  const egal = v === '' || String(v) === String(d);
+  if (v === '' || String(v) === String(d)) return null;
   return (
     <small className="rg-defaut">
-      Par défaut : <b>{texte ? texte(d) : d || 'vide'}</b>
-      {!egal && <button type="button" className="rg-retablir" onClick={() => set(cle, d)}>Rétablir</button>}
+      Par défaut : <b>{texte ? texte(d) : d}</b>
+      <button type="button" className="rg-retablir" onClick={() => set(cle, d)}>Rétablir</button>
     </small>
   );
 }
