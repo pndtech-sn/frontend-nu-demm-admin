@@ -4,6 +4,7 @@ import { StatusBadge, Modal, EmptyRow, LoadingRow, MiniCard, usePagination } fro
 import useAuChargement from '../hooks/useAuChargement';
 import { useTriPeriode } from '../components/TriPeriode';
 import { useToast } from '../context/AppContext';
+import { FicheTrajet, FicheReservation, CATEGORIES, BadgeCategorie, BadgePaiement, fcfa, joli } from '../components/FicheTrajet';
 
 /**
  * Historique complet : trajets (passés compris), réservations, véhicules avec leur propriétaire.
@@ -11,8 +12,6 @@ import { useToast } from '../context/AppContext';
  * les véhicules affichaient des champs vides (immatriculation, date, propriétaire).
  */
 
-const fcfa = n => `${Number(n || 0).toLocaleString('fr-FR')} F`;
-const joli = t => (t || '').replace(/^(\d{2})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4');
 const contient = (q, ...v) => !q || v.some(x => String(x ?? '').toLowerCase().includes(q));
 const peutModifier = () => ['SUPER_ADMIN', 'ADMIN', 'ADMIN1', 'SUPPORT'].includes(Auth.role());
 
@@ -26,16 +25,6 @@ function Onglets({ valeur, onChange, options }) {
   );
 }
 
-/** Rubrique de l'app client (même calcul que le serveur) */
-const CATEGORIES = {
-  PARTICULIER: ['🚕', 'Taxi-Bokko', '#0E9384'],
-  BUS: ['🚌', 'Bus (entreprises)', '#1570EF'],
-  ALLO: ['🚐', 'Allô Sénégal', '#DC6803'],
-};
-const BadgeCategorie = ({ c }) => {
-  const [i, l, couleur] = CATEGORIES[c] || ['❔', c || '—', '#667085'];
-  return <span className="nd-badge" style={{ background: `${couleur}1a`, color: couleur, whiteSpace: 'nowrap' }}>{i} {l}</span>;
-};
 /** Filtre Toutes / Taxi-Bokko / Bus / Allô Sénégal, avec le nombre de lignes */
 function FiltreCategorie({ valeur, onChange, lignes }) {
   const n = k => lignes.filter(x => x.categorie === k).length;
@@ -48,17 +37,6 @@ function FiltreCategorie({ valeur, onChange, lignes }) {
     </div>
   );
 }
-
-const PAIEMENT = {
-  PAYE: ['badge-success', 'Avance payée'],
-  EN_ATTENTE: ['badge-warn', 'Avance à payer'],
-  SANS_ACOMPTE: ['badge-info', 'À payer au chauffeur'],
-  ECHEC: ['badge-danger', 'Paiement échoué'],
-};
-const BadgePaiement = ({ s }) => {
-  const [c, l] = PAIEMENT[s] || ['badge-secondary', s || '—'];
-  return <span className={`nd-badge ${c}`}>{l}</span>;
-};
 
 // ─── Tri, période, export ───
 const DATES_TRAJET = [['DEPART', 'Départ', t => t.dateHeureDepart]];
@@ -98,6 +76,8 @@ export function Trajets() {
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState('');
   const [resas, setResas] = useState(null);
+  const [fiche, setFiche] = useState(null);
+  const [ficheResa, setFicheResa] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -200,6 +180,7 @@ export function Trajets() {
                   <td><strong style={{ color: 'var(--nd-teal)' }}>{t.prixParPlace ? fcfa(t.prixParPlace) : '—'}</strong></td>
                   <td><StatusBadge status={t.statut || 'ACTIF'} /></td>
                   <td><div style={{ display: 'flex', gap: 5 }}>
+                    <button className="nd-btn-icon" onClick={() => setFiche(t.id)} title="Voir tous les détails">👁</button>
                     <button className="nd-btn-icon" onClick={() => openModal(t)} title="Modifier">✏</button>
                     <button className="nd-btn-icon danger" onClick={() => del(t.id)} title="Supprimer">🗑</button>
                   </div></td>
@@ -231,10 +212,13 @@ export function Trajets() {
                 <b>#{r.id}</b> {r.codeBillet && <code>{r.codeBillet}</code>} · {r.nomClient || `Client ${r.clientId}`} {r.telephoneClient && `(${joli(r.telephoneClient)})`}
                 <div className="nd-cell-sub">{r.nombrePlaces} place(s) · {fcfa(r.montantTotal)}{r.embarque ? ' · ✅ embarqué' : ''}</div>
               </span>
-              <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}><BadgePaiement s={r.paiementStatut} /><StatusBadge status={r.statut} /></span>
+              <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}><BadgePaiement s={r.paiementStatut} /><StatusBadge status={r.statut} />
+                <button type="button" className="nd-btn nd-btn-ghost nd-btn-sm" onClick={() => setFicheResa(r.id)}>Détails</button></span>
             </div>
           )))}
       </Modal>
+      <FicheTrajet id={fiche} onClose={() => setFiche(null)} onVoirReservation={setFicheResa} />
+      <FicheReservation id={ficheResa} onClose={() => setFicheResa(null)} />
     </div>
   );
 }
@@ -247,6 +231,7 @@ export function Reservations() {
   const [search, setSearch] = useState('');
   const [onglet, setOnglet] = useState('A_VENIR');
   const [categorie, setCategorie] = useState('');
+  const [fiche, setFiche] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -314,13 +299,17 @@ export function Reservations() {
                   <td><b>{fcfa(r.montantTotal)}</b>{r.paiementStatut === 'PAYE' && r.montantPaye ? <div className="nd-cell-sub">payé {fcfa(r.montantPaye)}</div> : null}</td>
                   <td><BadgePaiement s={r.paiementStatut} /></td>
                   <td><StatusBadge status={r.statut || 'CONFIRMEE'} /></td>
-                  <td><button className="nd-btn-icon danger" onClick={() => del(r.id)} title="Supprimer">🗑</button></td>
+                  <td><div style={{ display: 'flex', gap: 5 }}>
+                    <button className="nd-btn-icon" onClick={() => setFiche(r.id)} title="Voir tous les détails">👁</button>
+                    <button className="nd-btn-icon danger" onClick={() => del(r.id)} title="Supprimer">🗑</button>
+                  </div></td>
                 </tr>
               ))}
           </tbody>
         </table>
         {barre}
       </div></div></div>
+      <FicheReservation id={fiche} onClose={() => setFiche(null)} />
     </div>
   );
 }

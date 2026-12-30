@@ -553,6 +553,9 @@ export const apiHistorique = {
   trajets:      ()            => get('/api/admin/trajets'),
   reservations: ()            => get('/api/admin/reservations'),
   vehicules:    ()            => get('/api/admin/vehicules'),
+  /** Fiches complètes (lecture seule) */
+  ficheTrajet:      id        => get(`/api/admin/trajets/${id}/fiche`),
+  ficheReservation: id        => get(`/api/admin/reservations/${id}/fiche`),
   /** Créer / modifier le véhicule d'un chauffeur */
   vehiculeChauffeur: (id, d)  => put(`/api/admin/chauffeurs/${id}/vehicule`, d),
   /** Associer un véhicule existant à un chauffeur (null = détacher) */
