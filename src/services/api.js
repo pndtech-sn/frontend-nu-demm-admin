@@ -567,8 +567,6 @@ export const apiImport = {
   chauffeurs: d => post('/api/admin/import/chauffeurs', d),
   clients:    d => post('/api/admin/import/clients', d),
   vehicules:  d => post('/api/admin/import/vehicules', d),
-  /** Une table du fichier reprise-nudemm.json (super-admin) : { table, lignes, verifier } */
-  ancienServeur: d => post('/api/admin/import/ancien-serveur', d),
 };
 
 export const apiReservations = {

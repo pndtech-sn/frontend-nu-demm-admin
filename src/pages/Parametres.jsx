@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { apiControle, Audit, Auth, getBaseUrl, setBaseUrl } from '../services/api';
 import { Spinner } from '../components/ui';
 import { useToast } from '../context/AppContext';
-import RepriseAncienServeur from '../components/RepriseAncienServeur';
 
 /**
  * Paramètres : le sommaire de tous les réglages. Chaque réglage se modifie à UN seul endroit (sa page) ;
@@ -125,8 +124,6 @@ export default function Parametres() {
           Réglages du serveur sans page dans l'admin : {sansPage.map(k => <code key={k} style={{ marginRight: 6 }}>{k}</code>)}
         </div>
       )}
-
-      {Auth.role() === 'SUPER_ADMIN' && <RepriseAncienServeur />}
 
       <div className="nd-card" style={{ marginTop: 16 }}>
         <div className="nd-card-header"><span className="nd-card-title">🖥 Cet ordinateur</span></div>
